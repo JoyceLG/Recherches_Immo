@@ -1,0 +1,185 @@
+"""Extraction générique des annonces contenues dans un e-mail d'alerte.
+
+Principe : chaque lien vers une annonce (reconnu par l'expression régulière du portail) est
+rattaché à son « bloc » HTML (le plus grand ancêtre qui ne contient qu'une seule annonce).
+Le texte du bloc est analysé par `pipeline.normalize`. Cette approche résiste bien aux
+changements de mise en page, qui sont fréquents dans les e-mails des portails.
+"""
+
+import re
+from typing import ClassVar
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+from selectolax.lexbor import LexborNode as Node
+
+from recherches_immo.connectors.base import RawListing
+from recherches_immo.domain.enums import PropertyType
+from recherches_immo.pipeline import normalize as nz
+
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+
+
+class AlertParser:
+    key: ClassVar[str]
+    label: ClassVar[str]
+    # Expression dont le groupe 1 est l'identifiant de l'annonce sur le portail.
+    listing_url_re: ClassVar[re.Pattern[str]]
+    # Forme canonique de l'URL (sans traceurs), à partir de l'identifiant.
+    canonical_url: ClassVar[str | None] = None
+
+    def __init__(self, listing_url_re: re.Pattern[str] | None = None) -> None:
+        self.url_re: re.Pattern[str] = listing_url_re or type(self).listing_url_re
+
+    # --- Points d'extension -----------------------------------------------------------------
+
+    def enrich(self, listing: RawListing, block_text: str) -> RawListing:
+        """Ajustements spécifiques au portail (surcharge facultative)."""
+        return listing
+
+    # --- Algorithme générique ---------------------------------------------------------------
+
+    def match_url(self, href: str) -> tuple[str, str] | None:
+        """Retourne (identifiant, URL de l'annonce) si le lien mène à une annonce."""
+        for candidate in _unwrap_tracking(href):
+            if m := self.url_re.search(candidate):
+                ext_id = m.group(1)
+                url = (
+                    self.canonical_url.format(id=ext_id)
+                    if self.canonical_url
+                    else candidate.split("?")[0]
+                )
+                return ext_id, url
+        return None
+
+    def parse(self, html: str, text: str = "") -> list[RawListing]:
+        if html.strip():
+            listings = self._parse_html(html)
+            if listings:
+                return listings
+        return self._parse_text(text)
+
+    def _parse_html(self, html: str) -> list[RawListing]:
+        tree = HTMLParser(html)
+        anchors: dict[str, list[tuple[Node, str]]] = {}
+        for a in tree.css("a[href]"):
+            href = a.attributes.get("href") or ""
+            if found := self.match_url(href):
+                anchors.setdefault(found[0], []).append((a, found[1]))
+        if not anchors:
+            return []
+
+        results: list[RawListing] = []
+        for ext_id, links in anchors.items():
+            block = _listing_block(links[0][0], ext_id, self)
+            lines = [nz.clean_text(t) for t in block.text(separator="\n").split("\n")]
+            lines = [t for t in lines if t]
+            title = _best_title(links, block)
+            results.append(
+                self._build(ext_id, links[0][1], title, " ".join(lines), _photo(block), lines)
+            )
+        return results
+
+    def _parse_text(self, text: str) -> list[RawListing]:
+        text = text or ""
+        urls = list(_URL_IN_TEXT_RE.finditer(text))
+        results: dict[str, RawListing] = {}
+        for i, m in enumerate(urls):
+            found = self.match_url(m.group(0))
+            if not found or found[0] in results:
+                continue
+            prev_end = urls[i - 1].end() if i > 0 else 0
+            # Le texte décrivant l'annonce précède généralement son lien.
+            segment = nz.clean_text(text[prev_end : m.start()])
+            title = segment.split(" - ")[0][:200] if segment else None
+            results[found[0]] = self._build(found[0], found[1], title, segment, None)
+        return list(results.values())
+
+    def _build(
+        self,
+        ext_id: str,
+        url: str,
+        title: str | None,
+        block_text: str,
+        photo: str | None,
+        lines: list[str] | None = None,
+    ) -> RawListing:
+        ptype = nz.infer_property_type(title, url, block_text)
+        areas = nz.parse_areas(block_text, ptype)
+        city, cp = nz.parse_location_lines(lines or [block_text])
+        dpe, ges = nz.parse_energy(block_text)
+        listing = RawListing(
+            external_id=ext_id,
+            url=url,
+            title=title,
+            description=block_text[:2000] or None,
+            property_type=ptype,
+            price=nz.parse_price(block_text),
+            living_area=areas.living,
+            land_area=areas.land,
+            rooms=nz.parse_rooms(block_text) if ptype != PropertyType.TERRAIN else None,
+            bedrooms=nz.parse_bedrooms(block_text),
+            city=city,
+            postal_code=cp,
+            dpe=dpe,
+            ges=ges,
+            photos=[photo] if photo else [],
+            extra={"parser": self.key},
+        )
+        return self.enrich(listing, block_text)
+
+
+def _unwrap_tracking(href: str) -> list[str]:
+    """Le lien lui-même, puis les URL cachées dans ses paramètres (liens de suivi des e-mails)."""
+    candidates = [href, unquote(href)]
+    try:
+        for _, value in parse_qsl(urlsplit(href).query):
+            if value.startswith("http"):
+                candidates.append(value)
+    except ValueError:
+        pass
+    return candidates
+
+
+def _listing_ids_in(node: Node, parser: AlertParser) -> set[str]:
+    ids: set[str] = set()
+    for a in node.css("a[href]"):
+        if found := parser.match_url(a.attributes.get("href") or ""):
+            ids.add(found[0])
+    return ids
+
+
+def _listing_block(anchor: Node, ext_id: str, parser: AlertParser) -> Node:
+    block = anchor
+    node = anchor.parent
+    while node is not None and node.tag not in ("body", "html"):
+        ids = _listing_ids_in(node, parser)
+        if ids - {ext_id}:
+            break
+        block = node
+        node = node.parent
+    return block
+
+
+def _best_title(links: list[tuple[Node, str]], block: Node) -> str | None:
+    texts = [nz.clean_text(a.text(separator=" ")) for a, _ in links]
+    texts = [t for t in texts if t and not t.lower().startswith(("voir", "http"))]
+    # Un titre contient rarement le prix : préférer un texte sans « € ».
+    texts.sort(key=lambda t: ("€" in t, -len(t)))
+    if texts:
+        return texts[0][:200]
+    img = block.css_first("img[alt]")
+    alt = nz.clean_text(img.attributes.get("alt")) if img is not None else ""
+    return alt[:200] or None
+
+
+def _photo(block: Node) -> str | None:
+    for img in block.css("img[src]"):
+        src = img.attributes.get("src") or ""
+        width = img.attributes.get("width") or ""
+        if not src.startswith("http") or width in ("1", "0"):
+            continue
+        if any(k in src.lower() for k in ("logo", "pixel", "tracking", "icon", "spacer")):
+            continue
+        return src
+    return None

@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Recherches Immobilières ---
+node_modules/
+frontend/dist/
+*.dump

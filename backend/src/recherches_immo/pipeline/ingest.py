@@ -1,0 +1,172 @@
+"""Stockage des annonces collectées : données brutes, annonce normalisée, historique des prix."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from recherches_immo.connectors.base import ProcessedMessage, RawListing
+from recherches_immo.domain.enums import EmailStatus, ListingStatus
+from recherches_immo.domain.models import (
+    Listing,
+    PriceHistory,
+    ProcessedEmail,
+)
+from recherches_immo.domain.models import (
+    RawListing as RawListingRow,
+)
+
+# Champs recopiés de la collecte vers l'annonce (une valeur absente n'efface pas l'existante).
+_FIELDS = (
+    "url",
+    "title",
+    "description",
+    "property_type",
+    "living_area",
+    "land_area",
+    "rooms",
+    "bedrooms",
+    "city",
+    "postal_code",
+    "dpe",
+    "ges",
+    "published_at",
+)
+
+
+@dataclass
+class IngestStats:
+    found: int = 0
+    new: int = 0
+    updated: int = 0
+    price_changes: int = 0
+
+
+def ingest_listings(
+    session: Session, source_id: int, items: list[RawListing], now: datetime | None = None
+) -> IngestStats:
+    now = now or datetime.now(UTC)
+    stats = IngestStats(found=len(items))
+    # Une même annonce peut figurer dans plusieurs e-mails : on garde la dernière occurrence.
+    unique = {item.external_id: item for item in items}
+    if not unique:
+        return stats
+
+    raws = {
+        r.external_id: r
+        for r in session.scalars(
+            select(RawListingRow).where(
+                RawListingRow.source_id == source_id,
+                RawListingRow.external_id.in_(unique.keys()),
+            )
+        )
+    }
+    listings = {
+        row.external_id: row
+        for row in session.scalars(
+            select(Listing).where(
+                Listing.source_id == source_id, Listing.external_id.in_(unique.keys())
+            )
+        )
+    }
+
+    for ext_id, item in unique.items():
+        payload, digest = item.to_payload(), item.content_hash()
+        raw = raws.get(ext_id)
+        if raw is None:
+            raw = RawListingRow(
+                source_id=source_id,
+                external_id=ext_id,
+                url=item.url,
+                payload=payload,
+                content_hash=digest,
+                first_seen_at=now,
+                last_seen_at=now,
+            )
+            session.add(raw)
+            session.flush()
+        else:
+            raw.last_seen_at = now
+            if raw.content_hash != digest:
+                raw.payload, raw.content_hash, raw.url = payload, digest, item.url
+
+        listing = listings.get(ext_id)
+        if listing is None:
+            listing = Listing(
+                source_id=source_id,
+                external_id=ext_id,
+                raw_listing_id=raw.id,
+                price=item.price,
+                photos=item.photos,
+                attributes=item.extra,
+                first_seen_at=now,
+                last_seen_at=now,
+                status=ListingStatus.ACTIVE,
+            )
+            _copy_fields(listing, item)
+            session.add(listing)
+            if item.price is not None:
+                listing.price_history.append(PriceHistory(price=item.price, observed_at=now))
+            stats.new += 1
+            continue
+
+        changed = _copy_fields(listing, item)
+        listing.last_seen_at = now
+        listing.raw_listing_id = raw.id
+        if listing.status != ListingStatus.ACTIVE:
+            listing.status = ListingStatus.ACTIVE
+            changed = True
+        if item.photos and item.photos != listing.photos:
+            listing.photos = item.photos
+            changed = True
+        if item.price is not None and item.price != listing.price:
+            listing.price = item.price
+            listing.price_changed_at = now
+            listing.price_history.append(PriceHistory(price=item.price, observed_at=now))
+            stats.price_changes += 1
+            changed = True
+        if changed:
+            stats.updated += 1
+    session.flush()
+    return stats
+
+
+def _copy_fields(listing: Listing, item: RawListing) -> bool:
+    changed = False
+    for name in _FIELDS:
+        value = getattr(item, name)
+        if value is not None and value != "" and getattr(listing, name) != value:
+            setattr(listing, name, value)
+            changed = True
+    return changed
+
+
+def record_messages(session: Session, source_id: int, messages: list[ProcessedMessage]) -> None:
+    for msg in messages:
+        if msg.error:
+            status = EmailStatus.ERROR
+        elif msg.listings_found == 0:
+            status = EmailStatus.UNRECOGNIZED
+        else:
+            status = EmailStatus.PROCESSED
+        session.add(
+            ProcessedEmail(
+                message_id=msg.message_id[:512],
+                source_id=source_id,
+                sender=msg.sender,
+                subject=msg.subject,
+                received_at=msg.received_at,
+                status=status,
+                listings_found=msg.listings_found,
+                error=msg.error,
+            )
+        )
+    session.flush()
+
+
+def is_message_processed(session: Session, message_id: str) -> bool:
+    return (
+        session.scalar(select(ProcessedEmail.id).where(ProcessedEmail.message_id == message_id))
+        is not None
+    )
