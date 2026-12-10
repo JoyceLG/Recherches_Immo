@@ -37,6 +37,7 @@ jobs:
       # Le dépôt utilise des identifiants SHA-256, que actions/checkout ne gère pas :
       # on initialise le dépôt local au bon format puis on récupère le commit testé.
       - name: Récupération du code (dépôt SHA-256)
+        working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -68,6 +69,7 @@ jobs:
       # Le dépôt utilise des identifiants SHA-256, que actions/checkout ne gère pas :
       # on initialise le dépôt local au bon format puis on récupère le commit testé.
       - name: Récupération du code (dépôt SHA-256)
+        working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -100,6 +102,7 @@ jobs:
       # Le dépôt utilise des identifiants SHA-256, que actions/checkout ne gère pas :
       # on initialise le dépôt local au bon format puis on récupère le commit testé.
       - name: Récupération du code (dépôt SHA-256)
+        working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
