@@ -35,6 +35,7 @@ case "$role" in
         ;;
     worker)
         wait_for_db
+        recherches-immo wait-schema
         exec python -m recherches_immo.worker
         ;;
     cli)

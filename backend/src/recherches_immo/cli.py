@@ -33,6 +33,32 @@ def cmd_migrate(_args: argparse.Namespace) -> None:
     print("Base de données à jour.")
 
 
+def schema_is_current() -> bool:
+    """Vrai si la base est à la dernière migration Alembic."""
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    from recherches_immo.core.db import get_engine
+
+    heads = set(ScriptDirectory.from_config(_alembic_config()).get_heads())
+    with get_engine().connect() as conn:
+        current = set(MigrationContext.configure(conn).get_current_heads())
+    return current == heads
+
+
+def cmd_wait_schema(args: argparse.Namespace) -> None:
+    """Attend que le conteneur web ait appliqué les migrations (démarrage du worker)."""
+    import time
+
+    for _ in range(max(1, args.timeout // 2)):
+        if schema_is_current():
+            print("Schéma de la base à jour.")
+            return
+        print("En attente des migrations (appliquées par le conteneur web)…", flush=True)
+        time.sleep(2)
+    raise SystemExit("Les migrations n'ont pas été appliquées à temps.")
+
+
 def cmd_seed(_args: argparse.Namespace) -> None:
     with session_scope() as session:
         created = seed_sources(session)
@@ -67,11 +93,56 @@ def cmd_create_admin(args: argparse.Namespace) -> None:
             print(f"Administrateur {email} mis à jour.")
 
 
+def cmd_check_imap(_args: argparse.Namespace) -> None:
+    """Vérifie l'accès à la boîte des alertes et compte les e-mails reconnus par source."""
+    from datetime import UTC, datetime, timedelta
+
+    from recherches_immo.connectors.base import ConnectorError
+    from recherches_immo.connectors.email_alerts.connector import mailbox_from_settings
+    from recherches_immo.connectors.email_alerts.imap_client import ImapMailbox
+    from recherches_immo.core.config import get_settings
+    from recherches_immo.domain.enums import SourceKind
+    from recherches_immo.domain.models import Source
+
+    settings = get_settings()
+    try:
+        mailbox = mailbox_from_settings(settings)
+        assert isinstance(mailbox, ImapMailbox)
+        since = (datetime.now(UTC) - timedelta(days=settings.imap_lookback_days)).date()
+        senders = mailbox.senders_since(since)
+    except ConnectorError as exc:
+        raise SystemExit(f"ÉCHEC : {exc}") from exc
+    print(
+        f"Connexion IMAP OK ({settings.imap_user} @ {settings.imap_host}, "
+        f"dossier {settings.imap_folder})."
+    )
+    print(f"{len(senders)} e-mail(s) reçu(s) depuis le {since:%d/%m/%Y}.")
+    with session_scope() as session:
+        sources = session.scalars(
+            select(Source).where(Source.kind == SourceKind.EMAIL_ALERT).order_by(Source.name)
+        ).all()
+        for source in sources:
+            filters = [f.lower() for f in source.config.get("sender_filters", [])]
+            count = sum(1 for s in senders if any(f in s for f in filters))
+            state = "active" if source.enabled else "inactive"
+            print(f"  - {source.name} ({state}) : {count} e-mail(s)")
+        known = [f.lower() for src in sources for f in src.config.get("sender_filters", [])]
+    unknown = sorted({s for s in senders if not any(f in s for f in known)})
+    if unknown:
+        print("Expéditeurs non rattachés à une source : " + ", ".join(unknown[:10]))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="recherches-immo")
     sub = parser.add_subparsers(required=True)
     sub.add_parser("migrate", help="Appliquer les migrations").set_defaults(func=cmd_migrate)
     sub.add_parser("seed", help="Créer les sources initiales").set_defaults(func=cmd_seed)
+    w = sub.add_parser("wait-schema", help="Attendre que la base soit migrée")
+    w.add_argument("--timeout", type=int, default=300, help="secondes")
+    w.set_defaults(func=cmd_wait_schema)
+    sub.add_parser(
+        "check-imap", help="Tester l'accès à la boîte des alertes (lecture seule)"
+    ).set_defaults(func=cmd_check_imap)
     p = sub.add_parser("create-admin", help="Créer ou réinitialiser un administrateur")
     p.add_argument("--email", required=True)
     p.add_argument("--name", default="Admin")

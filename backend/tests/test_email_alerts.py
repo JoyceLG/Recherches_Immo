@@ -211,3 +211,25 @@ def test_imap_mailbox_filters_sender_and_skips_processed(
     assert [m.message_id for m in got] == ["<alerte-lbc-0001@mail.leboncoin.fr>"]
     assert conn.body_fetches == ["1"]  # ni l'autre expéditeur, ni l'e-mail déjà traité
     assert got[0].html and "ventes_immobilieres" in got[0].html
+
+
+def test_imap_senders_since(fixtures_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextlib import contextmanager
+
+    from recherches_immo.connectors.email_alerts.imap_client import ImapMailbox
+
+    lbc = (fixtures_dir / "emails" / "leboncoin_alerte.eml").read_bytes().replace(b"\n", b"\r\n")
+    conn = FakeImapConn({"1": lbc, "2": lbc.replace(b"mail.leboncoin.fr>", b"seloger.com>")})
+    mailbox = ImapMailbox("imap.test", 993, "u", "p")
+
+    @contextmanager
+    def fake_connect():  # type: ignore[no-untyped-def]
+        yield conn
+
+    monkeypatch.setattr(mailbox, "_connect", fake_connect)
+    senders = mailbox.senders_since(date(2026, 12, 1))
+    assert sorted(senders) == [
+        "leboncoin <noreply@mail.leboncoin.fr>",
+        "leboncoin <noreply@seloger.com>",
+    ]
+    assert conn.body_fetches == []  # aucun corps téléchargé

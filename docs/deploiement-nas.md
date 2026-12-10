@@ -92,9 +92,20 @@ Les autres membres du foyer se créent ensuite depuis la page **Utilisateurs**.
 
 L'application verrouille déjà un compte pendant 15 minutes après 5 échecs de connexion.
 
+## Vérifier l'installation
+
+Copiez `scripts/verifier-installation.sh` dans le dossier du projet, puis en SSH :
+
+```bash
+cd /volume1/docker/recherches-immo && sudo sh verifier-installation.sh
+```
+
+Pour tester une version avant de la valider, suivez [recette.md](recette.md).
+
 ## 7. Mises à jour
 
-Chaque push sur `main` publie l'image `latest`, et chaque tag `vX.Y.Z` une version figée.
+Chaque push sur `main` publie l'image `latest`, chaque tag `vX.Y.Z` une version figée, et
+chaque pull request une image de recette `pr-<numéro>`.
 Pour une version figée, renseignez `IMAGE_TAG=0.2.0` dans `.env`.
 
 En SSH :

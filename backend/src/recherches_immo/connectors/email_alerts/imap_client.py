@@ -143,6 +143,18 @@ class ImapMailbox:
                 if limit is not None and count >= limit:
                     return
 
+    def senders_since(self, since: date) -> list[str]:
+        """Expéditeurs (en minuscules) des e-mails reçus depuis `since`, sans rien modifier.
+
+        Sert au diagnostic de la configuration (commande `check-imap`).
+        """
+        with self._connect() as conn:
+            status, data = conn.uid("SEARCH", "SINCE", imap_date(since))
+            if status != "OK" or not data or not data[0]:
+                return []
+            headers = self._fetch_headers(conn, data[0].decode().split())
+            return [sender for sender, _mid in headers.values()]
+
     @staticmethod
     def _fetch_headers(conn: imaplib.IMAP4, uids: list[str]) -> dict[str, tuple[str, str]]:
         """UID → (expéditeur en minuscules, Message-ID), par lots."""

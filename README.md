@@ -103,6 +103,8 @@ Voir [docs/deploiement-nas.md](docs/deploiement-nas.md). La même image tourne s
 - [Architecture](docs/architecture.md) : composants, modèle de données, points d'extension.
 - [Sources](docs/sources.md) : liste initiale, configuration des alertes et des scrapers.
 - [Déploiement sur le NAS](docs/deploiement-nas.md).
+- [Recette sur l'environnement réel](docs/recette.md) : procédure de test avant validation
+  d'une version, avec le script `scripts/verifier-installation.sh`.
 
 ## Feuille de route
 
