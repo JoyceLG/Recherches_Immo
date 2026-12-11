@@ -1,0 +1,50 @@
+Message-ID: <alerte-lbc-0001@mail.leboncoin.fr>
+From: leboncoin <noreply@mail.leboncoin.fr>
+To: alertes-immo@example.org
+Subject: 3 nouvelles annonces pour votre recherche "Maison Angers 20 km"
+Date: Tue, 08 Dec 2026 07:12:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset="utf-8"
+
+Maison 5 pièces 120 m² - 289 000 € - Avrillé 49240
+https://www.leboncoin.fr/ad/ventes_immobilieres/2876543210
+
+--b1
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<table width=3D"600"><tr><td><img src=3D"https://static.leboncoin.fr/logo.png" alt=3D"leboncoin"></td></tr>
+<tr><td><h1>Nouvelles annonces</h1></td></tr>
+<tr><td>
+  <table class=3D"card"><tr>
+    <td><a href=3D"https://click.mail.leboncoin.fr/track?u=3Dhttps%3A%2F%2Fwww.leboncoin.fr%2Fad%2Fventes_immobilieres%2F2876543210%3Futm_source%3Dalert"><img src=3D"https://img.leboncoin.fr/api/v1/lbcpb1/images/aa/bb/photo1.jpg" width=3D"180" alt=3D"Maison 5 pi=C3=A8ces"></a></td>
+    <td><a href=3D"https://click.mail.leboncoin.fr/track?u=3Dhttps%3A%2F%2Fwww.leboncoin.fr%2Fad%2Fventes_immobilieres%2F2876543210%3Futm_source%3Dalert">Maison 5 pi=C3=A8ces lumineuse avec jardin</a>
+    <p>289&nbsp;000&nbsp;=E2=82=AC</p>
+    <p>Maison =C2=B7 5 pi=C3=A8ces =C2=B7 120 m=C2=B2 =C2=B7 terrain 650 m=C2=B2</p>
+    <p>Avrill=C3=A9 49240</p></td>
+  </tr></table>
+</td></tr>
+<tr><td>
+  <table class=3D"card"><tr>
+    <td><a href=3D"https://click.mail.leboncoin.fr/track?u=3Dhttps%3A%2F%2Fwww.leboncoin.fr%2Fad%2Fventes_immobilieres%2F2876549999"><img src=3D"https://img.leboncoin.fr/api/v1/lbcpb1/images/cc/dd/photo2.jpg" width=3D"180" alt=3D"Terrain"></a></td>
+    <td><a href=3D"https://click.mail.leboncoin.fr/track?u=3Dhttps%3A%2F%2Fwww.leboncoin.fr%2Fad%2Fventes_immobilieres%2F2876549999">Terrain constructible viabilis=C3=A9</a>
+    <p>79 500 =E2=82=AC</p>
+    <p>Terrain =C2=B7 812 m=C2=B2</p>
+    <p>Saint-L=C3=A9ger-de-Linni=C3=A8res 49070</p></td>
+  </tr></table>
+</td></tr>
+<tr><td>
+  <table class=3D"card"><tr>
+    <td><a href=3D"https://www.leboncoin.fr/ventes_immobilieres/2876500001.htm">Long=C3=A8re =C3=A0 r=C3=A9nover 4 pi=C3=A8ces 3 chambres</a>
+    <p>165000 =E2=82=AC - 95 m=C2=B2 - DPE : F</p>
+    <p>Brissac Loire Aubance (49320)</p></td>
+  </tr></table>
+</td></tr>
+<tr><td><a href=3D"https://www.leboncoin.fr/mes-recherches">G=C3=A9rer mes alertes</a>
+<img src=3D"https://click.mail.leboncoin.fr/open.gif" width=3D"1" height=3D"1"></td></tr>
+</table></body></html>
+--b1--

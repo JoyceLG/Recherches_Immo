@@ -1,0 +1,9 @@
+# Construction locale de l'image (PC de développement, tests) :
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  web:
+    image: recherches-immo:local
+    build: .
+  worker:
+    image: recherches-immo:local
+    build: .

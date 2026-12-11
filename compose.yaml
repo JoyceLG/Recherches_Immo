@@ -1,0 +1,76 @@
+# Déploiement sur le NAS (Container Manager > Projet) ou sur un PC (docker compose up -d).
+# Variables : copier .env.example en .env et le compléter.
+name: recherches-immo
+
+x-app: &app
+  image: ghcr.io/joycelg/recherches_immo:${IMAGE_TAG:-latest}
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://immo:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}@db:5432/immo
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "3" }
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: immo
+      POSTGRES_DB: immo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
+    # Réglages pour un NAS de 2 Go de RAM.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - max_wal_size=256MB
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immo -d immo"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 320m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  web:
+    <<: *app
+    command: ["web"]
+    # Uniquement accessible depuis le NAS lui-même : le reverse proxy de DSM publie le site.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    volumes:
+      # Dossier visible dans File Station, à inclure dans Hyper Backup.
+      - ./backups:/data/backups
+    mem_limit: 256m
+
+volumes:
+  db-data:
