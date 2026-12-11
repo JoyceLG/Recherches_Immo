@@ -18,6 +18,7 @@ from recherches_immo.domain.enums import JobStatus, JobTrigger
 from recherches_immo.domain.models import JobRequest, JobRun
 from recherches_immo.services.backup import backup_database
 from recherches_immo.services.collect import JOB_COLLECT, due_sources, run_source
+from recherches_immo.services.properties import run_processing
 
 log = get_logger(__name__)
 
@@ -56,6 +57,11 @@ def tick() -> None:
         run_due_sources()
     except Exception:
         log.exception("worker.tick_failed")
+    try:
+        # Annonces nouvelles ou modifiées → biens et recherches (aussitôt après les collectes).
+        run_processing(get_sessionmaker())
+    except Exception:
+        log.exception("worker.processing_failed")
 
 
 def mark_interrupted_runs() -> None:

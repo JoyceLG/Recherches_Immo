@@ -56,6 +56,8 @@ def update_search(search_id: int, body: SearchUpdate, db: DbSession, user: Curre
         if value is None and key != "source_ids":
             continue
         setattr(search, key, value)
+    if changes.keys() & {"criteria", "active", "source_ids"}:
+        search.needs_rematch = True  # le worker recalcule les biens correspondants
     db.commit()
     return search
 

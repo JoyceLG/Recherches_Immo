@@ -111,13 +111,18 @@ def ingest_listings(
             stats.new += 1
             continue
 
+        place_before = (listing.city, listing.postal_code)
         changed = _copy_fields(listing, item)
+        if (listing.city, listing.postal_code) != place_before:
+            listing.lat = listing.lon = None  # à géocoder de nouveau
         listing.last_seen_at = now
         listing.raw_listing_id = raw.id
         if listing.status != ListingStatus.ACTIVE:
             listing.status = ListingStatus.ACTIVE
             changed = True
         if item.photos and item.photos != listing.photos:
+            if not listing.photos or item.photos[0] != listing.photos[0]:
+                listing.photo_hash = None
             listing.photos = item.photos
             changed = True
         if item.price is not None and item.price != listing.price:
@@ -127,6 +132,7 @@ def ingest_listings(
             stats.price_changes += 1
             changed = True
         if changed:
+            listing.needs_processing = True  # bien à recalculer, recherches à rapprocher
             stats.updated += 1
     session.flush()
     return stats

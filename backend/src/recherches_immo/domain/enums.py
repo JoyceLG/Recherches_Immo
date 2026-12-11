@@ -22,6 +22,18 @@ class SourceKind(StrEnum):
     API = "api"
 
 
+class PropertyStatus(StrEnum):
+    """Suivi d'un bien par le foyer (statut commun à tous les membres)."""
+
+    NOUVEAU = "nouveau"
+    A_CONSULTER = "a_consulter"
+    FAVORI = "favori"
+    CONTACTE = "contacte"
+    VISITE = "visite"
+    OFFRE = "offre"
+    ECARTE = "ecarte"
+
+
 class ListingStatus(StrEnum):
     ACTIVE = "active"
     REMOVED = "removed"

@@ -45,6 +45,16 @@ class Settings(BaseSettings):
     http_timeout_s: float = 20.0
     source_max_failures: int = 5
 
+    # Biens (lot 2) : géocodage à la commune et dédoublonnage
+    # Département privilégié quand une annonce ne donne qu'un nom de commune ambigu.
+    default_departement: str = "49"
+    geocoding_enabled: bool = True
+    # Télécharge la première photo de chaque annonce pour en calculer l'empreinte.
+    photo_hash_enabled: bool = True
+
+    # Appareils de confiance (2FA) : valeur par défaut, modifiable par l'administrateur.
+    trusted_device_days: int = 30
+
     # Worker
     backup_dir: str = "/data/backups"
     backup_keep: int = 14

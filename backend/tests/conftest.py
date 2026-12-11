@@ -58,7 +58,8 @@ def migrated_db() -> Iterator[None]:
 
 TABLES = (
     "price_history, listings, raw_listings, processed_emails, job_runs, job_requests, searches, "
-    "sources, users, app_settings"
+    "sources, users, app_settings, properties, property_prices, property_status_changes, "
+    "property_notes, search_matches, geo_places, trusted_devices"
 )
 
 
