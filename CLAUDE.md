@@ -70,6 +70,9 @@ rapports et métriques de marché.
   HTTPS sur un sous-domaine `immo.` du DDNS Synology ; recette faite : script de vérification
   sans échec, scraper d'agence validé. Sections 2, 3 (alertes réelles), 5 et 6 de la recette
   encore à dérouler en usage.
+- Correctif SeLoger fusionné (PR JoyceLG/Recherches_Immo#2) : liens de suivi résolus, offres
+  seloger-construire, relecture des e-mails non reconnus. Validé sur le NAS (⚡ Tester : 5
+  annonces sur un vrai e-mail).
 - Lot 2 cadré (`docs/decisions.md`) et découpé en 2a (biens et résultats) puis 2b (alertes et
   sources). Branche en cours : `claude/lot2-biens-alertes`.
 - À suivre :
