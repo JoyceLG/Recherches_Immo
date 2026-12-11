@@ -4,20 +4,35 @@ Principe : chaque lien vers une annonce (reconnu par l'expression régulière du
 rattaché à son « bloc » HTML (le plus grand ancêtre qui ne contient qu'une seule annonce).
 Le texte du bloc est analysé par `pipeline.normalize`. Cette approche résiste bien aux
 changements de mise en page, qui sont fréquents dans les e-mails des portails.
+
+Certains portails (SeLoger) n'utilisent que des liens de suivi opaques, sans l'adresse de
+l'annonce. Le parser repère alors chaque annonce par le texte de son lien (« Voir
+l'annonce ») et demande l'adresse réelle au service de suivi (`resolve_link`).
 """
 
 import re
+from collections.abc import Callable
 from typing import ClassVar
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
 
-from recherches_immo.connectors.base import RawListing
+from recherches_immo.connectors.base import ConnectorError, RawListing
 from recherches_immo.domain.enums import PropertyType
 from recherches_immo.pipeline import normalize as nz
 
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+_CSS_URL_RE = re.compile(r"url\(\s*['\"]?(https?://[^'\")\s]+)")
+_CP_ONLY_RE = re.compile(r"^\(?\d{5}\)?$")
+_CP_END_RE = re.compile(r"\(\d{5}\)$")
+
+# Résout un lien de suivi : retourne l'URL de destination, ou None si elle est inconnue.
+LinkResolver = Callable[[str], str | None]
+
+
+class LinkResolutionError(ConnectorError):
+    """Le service de suivi n'a pas donné l'adresse de l'annonce (l'e-mail sera relu)."""
 
 
 class AlertParser:
@@ -27,9 +42,18 @@ class AlertParser:
     listing_url_re: ClassVar[re.Pattern[str]]
     # Forme canonique de l'URL (sans traceurs), à partir de l'identifiant.
     canonical_url: ClassVar[str | None] = None
+    # Liens de suivi opaques : hôtes du service de suivi, et texte du lien propre à chaque
+    # annonce. Seuls ces liens-là sont résolus (jamais les liens de désinscription).
+    tracking_hosts: ClassVar[tuple[str, ...]] = ()
+    listing_link_text_re: ClassVar[re.Pattern[str] | None] = None
 
-    def __init__(self, listing_url_re: re.Pattern[str] | None = None) -> None:
+    def __init__(
+        self,
+        listing_url_re: re.Pattern[str] | None = None,
+        resolve_link: LinkResolver | None = None,
+    ) -> None:
         self.url_re: re.Pattern[str] = listing_url_re or type(self).listing_url_re
+        self.resolve_link = resolve_link
 
     # --- Points d'extension -----------------------------------------------------------------
 
@@ -67,7 +91,7 @@ class AlertParser:
             if found := self.match_url(href):
                 anchors.setdefault(found[0], []).append((a, found[1]))
         if not anchors:
-            return []
+            return self._parse_tracked_html(tree)
 
         results: list[RawListing] = []
         for ext_id, links in anchors.items():
@@ -79,6 +103,41 @@ class AlertParser:
                 self._build(ext_id, links[0][1], title, " ".join(lines), _photo(block), lines)
             )
         return results
+
+    def _is_tracked_listing_link(self, a: Node) -> bool:
+        pattern = self.listing_link_text_re
+        if pattern is None or not pattern.search(nz.clean_text(a.text(separator=" "))):
+            return False
+        host = (urlsplit(a.attributes.get("href") or "").hostname or "").lower()
+        return host in self.tracking_hosts
+
+    def _parse_tracked_html(self, tree: HTMLParser) -> list[RawListing]:
+        """Annonces dont tous les liens sont opaques : un bloc par lien « Voir l'annonce »."""
+        links = [a for a in tree.css("a[href]") if self._is_tracked_listing_link(a)]
+        if not links:
+            return []
+        if self.resolve_link is None:
+            raise LinkResolutionError("Liens de suivi à résoudre, mais aucun résolveur fourni.")
+        results: dict[str, RawListing] = {}
+        for a in links:
+            href = a.attributes.get("href") or ""
+            target = self.resolve_link(href)
+            found = self.match_url(target) if target else None
+            if found is None:
+                raise LinkResolutionError(
+                    f"Adresse de l'annonce introuvable derrière le lien de suivi {href[:80]}…"
+                )
+            ext_id, url = found
+            if ext_id in results:
+                continue
+            block = _tracked_block(a, self)
+            lines = [nz.clean_text(t) for t in block.text(separator="\n").split("\n")]
+            lines = [t for t in lines if t]
+            photo = _background_photo(block) or _photo(block)
+            results[ext_id] = self._build(
+                ext_id, url, _tracked_title(block, self), " ".join(lines), photo, lines
+            )
+        return list(results.values())
 
     def _parse_text(self, text: str) -> list[RawListing]:
         text = text or ""
@@ -159,6 +218,40 @@ def _listing_block(anchor: Node, ext_id: str, parser: AlertParser) -> Node:
         block = node
         node = node.parent
     return block
+
+
+def _tracked_block(anchor: Node, parser: AlertParser) -> Node:
+    """Plus grand ancêtre du lien qui ne contient qu'un seul lien « Voir l'annonce »."""
+    block = anchor
+    node = anchor.parent
+    while node is not None and node.tag not in ("body", "html"):
+        count = sum(1 for a in node.css("a[href]") if parser._is_tracked_listing_link(a))
+        if count > 1:
+            break
+        block = node
+        node = node.parent
+    return block
+
+
+def _tracked_title(block: Node, parser: AlertParser) -> str | None:
+    """Premier texte de lien qui n'est ni un prix, ni une ligne de caractéristiques
+    (« 5 pièces · 134 m² »), ni une localisation (« Angers (49000) »)."""
+    for a in block.css("a[href]"):
+        text = nz.clean_text(a.text(separator=" "))
+        if not text or parser._is_tracked_listing_link(a):
+            continue
+        if "€" in text or text[0].isdigit() or _CP_ONLY_RE.match(text) or _CP_END_RE.search(text):
+            continue
+        return text[:200]
+    return None
+
+
+def _background_photo(block: Node) -> str | None:
+    """Photo affichée en image de fond CSS (fréquent dans les e-mails)."""
+    for node in block.css("[style]"):
+        if m := _CSS_URL_RE.search(node.attributes.get("style") or ""):
+            return m.group(1)
+    return None
 
 
 def _best_title(links: list[tuple[Node, str]], block: Node) -> str | None:

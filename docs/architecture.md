@@ -53,7 +53,9 @@ cli.py         migrate, seed, create-admin
    - `listings` : annonce normalisée (une valeur absente n'efface pas une valeur connue) ;
    - `price_history` : un point à la création, puis un point à chaque changement de prix ;
    - `processed_emails` : e-mails déjà traités. La boîte IMAP est ouverte en lecture seule,
-     rien n'y est modifié.
+     rien n'y est modifié. Un e-mail non reconnu ou en erreur est relu aux collectes suivantes
+     (fenêtre `IMAP_LOOKBACK_DAYS`) ; seul un e-mail dont des annonces ont été extraites est
+     définitivement traité.
 3. En cas d'échec, l'erreur est conservée sur la source. Après `SOURCE_MAX_FAILURES` échecs, la
    source est désactivée et signalée sur le tableau de bord.
 
