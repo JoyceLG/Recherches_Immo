@@ -95,3 +95,16 @@ def test_processed_messages(db: Session) -> None:
     }
     assert is_message_processed(db, "<a@x>")
     assert not is_message_processed(db, "<z@x>")
+    # Non reconnu ou en erreur : relu à la collecte suivante (correction de parser, panne réseau).
+    assert not is_message_processed(db, "<b@x>")
+    assert not is_message_processed(db, "<c@x>")
+
+    # Une relecture met à jour la ligne existante.
+    record_messages(
+        db, source.id, [ProcessedMessage("<b@x>", "n@lbc.fr", "Newsletter", T0, listings_found=3)]
+    )
+    db.commit()
+    rows = db.scalars(select(ProcessedEmail).where(ProcessedEmail.message_id == "<b@x>")).all()
+    assert len(rows) == 1
+    assert (rows[0].status, rows[0].listings_found) == (EmailStatus.PROCESSED, 3)
+    assert is_message_processed(db, "<b@x>")

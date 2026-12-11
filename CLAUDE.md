@@ -56,6 +56,11 @@ rapports et métriques de marché.
   `pr-<N>` sur les PR et `sha-<court>`. L'image cible uniquement `linux/amd64`.
 - Une recherche IMAP par expéditeur (`FROM`) n'est pas fiable selon les serveurs : le filtre
   des expéditeurs se fait côté client (`imap_client.py`).
+- Les e-mails SeLoger n'ont que des liens de suivi opaques (`click.by.seloger.com`) : le parser
+  résout le lien « Voir l'annonce » (`connectors/email_alerts/links.py`) en lisant l'en-tête
+  `Location`, sans suivre la redirection. Ne jamais requêter seloger.com (anti-bot, 403).
+- Avant de valider un scraper, vérifier que la page 2 diffère de la page 1 : beaucoup de sites
+  d'agence paginent en JavaScript (alors `max_pages: 1`, tri par date).
 - email-validator refuse les domaines `.test` : les tests utilisent `@foyer.fr`.
 - Au démarrage, le worker attend que la base soit migrée (`wait-schema`). Garder cet ordre.
 - Ne jamais commiter de secret : `.env` est ignoré, seul `.env.example` est versionné.
