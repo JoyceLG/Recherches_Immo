@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import { computed } from 'vue'
@@ -53,6 +54,14 @@ const hideImage = (e: Event) => ((e.target as HTMLImageElement).style.visibility
       <ul v-if="property.to_check.length && !compact" class="to-check">
         <li v-for="c in property.to_check" :key="c"><i class="pi pi-question-circle" /> {{ c }}</li>
       </ul>
+      <Button
+        v-if="property.status === 'ecarte'"
+        label="Reprendre"
+        icon="pi pi-replay"
+        size="small"
+        outlined
+        @click="emit('status', 'a_consulter')"
+      />
       <div class="footer">
         <span class="muted small">Vu le {{ formatDate(property.first_seen_at) }}</span>
         <Select

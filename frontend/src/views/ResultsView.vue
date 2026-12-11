@@ -24,20 +24,21 @@ import PropertyMap from '@/components/PropertyMap.vue'
 import { PROPERTY_TYPE_LABELS } from '@/utils/format'
 import { STATUS_ORDER, STATUSES } from '@/utils/property'
 
-type View = 'nouveaux' | 'a_consulter' | 'favoris' | 'tous' | 'pipeline' | 'carte'
+type View = 'nouveaux' | 'a_consulter' | 'favoris' | 'tous' | 'ecartes' | 'pipeline' | 'carte'
 
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 
 const PAGE_SIZE = 24
-// « Tous » : tout sauf les biens écartés (visibles dans le pipeline).
+// « Tous » : tout sauf les biens écartés, qui ont leur propre onglet (et peuvent être repris).
 const ACTIVE_STATUSES = STATUS_ORDER.filter((s) => s !== 'ecarte').join(',')
 const VIEW_STATUS: Record<View, string | undefined> = {
   nouveaux: 'nouveau',
   a_consulter: 'a_consulter',
   favoris: 'favori',
   tous: ACTIVE_STATUSES,
+  ecartes: 'ecarte',
   pipeline: undefined,
   carte: ACTIVE_STATUSES,
 }
@@ -79,6 +80,7 @@ const tabs = computed<{ value: View; label: string; icon: string; count?: number
     icon: 'pi pi-th-large',
     count: count(...STATUS_ORDER.filter((s) => s !== 'ecarte')),
   },
+  { value: 'ecartes', label: 'Écartés', icon: 'pi pi-ban', count: count('ecarte') },
   { value: 'pipeline', label: 'Pipeline', icon: 'pi pi-sitemap' },
   { value: 'carte', label: 'Carte', icon: 'pi pi-map' },
 ])
@@ -236,6 +238,9 @@ onMounted(async () => {
     </div>
 
     <template v-else>
+      <p v-if="view === 'ecartes' && items.length" class="muted">
+        Biens écartés par le foyer. « Reprendre » les remet dans l'onglet <em>À consulter</em>.
+      </p>
       <p v-if="!items.length" class="muted">Aucun bien dans cette vue pour l'instant.</p>
       <div class="cards">
         <PropertyCard v-for="p in items" :key="p.id" :property="p" @status="(s) => setStatus(p, s)" />

@@ -122,6 +122,7 @@ Au premier démarrage de la version, le worker traite toutes les annonces déjà
 | 5b.7 | Onglet *Pipeline* | Une colonne par statut ; changer le statut d'une carte la déplace |
 | 5b.8 | Modifier le budget d'une recherche, attendre une minute | Les résultats de la recherche sont recalculés |
 | 5b.9 | Le lendemain : une annonce dont le prix a baissé | Badge « −x % » sur la carte, point ajouté à l'historique des prix de la fiche |
+| 5b.10 | Écarter un bien, puis onglet *Écartés* › « Reprendre » | Le bien quitte *Écartés* et revient dans *À consulter* ; l'historique des statuts garde la trace |
 
 Signalez tout regroupement erroné (deux biens différents fusionnés, ou un même bien en double)
 avec les deux fiches : les seuils du dédoublonnage s'ajustent.

@@ -227,6 +227,15 @@ watch(() => props.id, load, { immediate: true })
               aria-label="Statut de suivi"
               @update:model-value="setStatus"
             />
+            <Button
+              v-if="p.status === 'ecarte'"
+              label="Reprendre ce bien"
+              icon="pi pi-replay"
+              outlined
+              fluid
+              class="mt"
+              @click="setStatus('a_consulter')"
+            />
             <p v-if="p.status_changed_at" class="muted small">
               <Tag :value="status?.label" :severity="status?.severity" :icon="status?.icon" />
               par {{ p.status_changed_by ?? '—' }} le {{ formatDateTime(p.status_changed_at) }}
@@ -422,6 +431,9 @@ h2 {
 }
 .ml {
   margin-left: 0.4rem;
+}
+.mt {
+  margin-top: 0.5rem;
 }
 .note {
   border-bottom: 1px solid var(--app-border);

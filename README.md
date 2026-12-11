@@ -46,7 +46,7 @@ prévient le foyer des nouveautés et produit des rapports de marché.
 - **Biens** : les annonces d'un même bien publiées sur plusieurs sites sont regroupées, avec
   l'historique des prix et les baisses.
 - **Géocodage** à la commune, y compris les anciennes communes fusionnées.
-- **Résultats** par recherche : onglets Nouveaux / À consulter / Favoris / Tous, vue
+- **Résultats** par recherche : onglets Nouveaux / À consulter / Favoris / Tous / Écartés, vue
   **pipeline** par statut, **carte** (Plan IGN), tri et filtres. Les critères que l'annonce ne
   permet pas de vérifier (DPE inconnu…) sont signalés « à vérifier ».
 - **Fiche bien** : photos, caractéristiques, annonces par site, historique des prix, statut de
