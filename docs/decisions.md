@@ -40,21 +40,36 @@ Pour l'architecture en place, voir [architecture.md](architecture.md).
 
 ## Feuille de route
 
-### Lot 1 — Socle (terminé, PR JoyceLG/Recherches_Immo#1)
+### Lot 1 — Socle (fusionné le 11/12/2026, PR JoyceLG/Recherches_Immo#1)
 Docker et compose, base et migrations, authentification avec 2FA, comptes, sources, recherches,
 connecteurs e-mail (Leboncoin, SeLoger, parser générique) et HTML d'agence, worker et journal
 des jobs, sauvegardes, CI, documentation et procédure de recette.
 
 ### Lot 2 — Biens et alertes
-- Géocodage via la BAN / Géoplateforme.
+Livré en deux pull requests, chacune avec sa recette sur le NAS.
+
+**Lot 2a — Biens et résultats**
+- Géocodage via la BAN / Géoplateforme (centre de la commune quand l'adresse est inconnue).
 - Dédoublonnage des annonces en « biens » (prix, surfaces, commune, similarité du texte,
   empreinte de la première photo) et historique des prix par bien.
-- Parsers des autres portails, agences du 49, constructeurs et lotisseurs.
 - Matching des biens avec les critères de chaque recherche, y compris le rayon via PostGIS.
-- Notifications e-mail et Telegram : nouveau bien et baisse de prix au-delà de X %, envoyées
-  immédiatement ou en résumé.
 - Pages Résultats (liste, carte, onglets Nouveaux / À consulter / Favoris, vue pipeline),
   Fiche bien (photos, historique des prix, sources) et notes partagées.
+
+**Lot 2b — Alertes et sources**
+- Notifications e-mail et Telegram : nouveau bien et baisse de prix au-delà de X %, envoyées
+  immédiatement ou en résumé.
+- Parsers des autres portails, agences du 49, constructeurs et lotisseurs.
+
+**Décisions de cadrage (11/12/2026)**
+
+| Sujet | Décision |
+|---|---|
+| Critère absent de l'annonce | Le bien reste dans les résultats avec un badge « à vérifier » (ex. DPE inconnu), repris dans les alertes. On ne rate rien, au prix de quelques faux positifs |
+| Statut de suivi | Commun au foyer : un seul statut par bien, historique de qui l'a changé. Les notes sont signées par leur auteur |
+| Destinataires des alertes | Chaque membre s'abonne aux recherches qui l'intéressent ; le créateur d'une recherche est abonné d'office |
+| Résumé des nouveautés | Quotidien, à 19 h par défaut (heure modifiable) |
+| Envoi des e-mails | SMTP de la boîte Gmail dédiée aux alertes (`smtp.gmail.com`, même mot de passe d'application que l'IMAP) |
 
 ### Lot 3 — Marché et rapports
 - Import géo-DVF du 49.

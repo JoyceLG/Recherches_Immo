@@ -61,11 +61,22 @@ rapports et métriques de marché.
 - Ne jamais commiter de secret : `.env` est ignoré, seul `.env.example` est versionné.
 
 ## État au 11/12/2026
-- Lot 1 (socle) terminé : branche `claude/lot1-socle`, PR JoyceLG/Recherches_Immo#1, CI au
-  vert, 93 tests backend. Recette NAS en cours avec l'image `pr-1`.
+- Lot 1 (socle) fusionné dans `main` (PR JoyceLG/Recherches_Immo#1). En service sur le NAS en
+  HTTPS sur un sous-domaine `immo.` du DDNS Synology ; recette faite : script de vérification
+  sans échec, scraper d'agence validé. Sections 2, 3 (alertes réelles), 5 et 6 de la recette
+  encore à dérouler en usage.
+- Lot 2 cadré (`docs/decisions.md`) et découpé en 2a (biens et résultats) puis 2b (alertes et
+  sources). Branche en cours : `claude/lot2-biens-alertes`.
 - À suivre :
   - ajuster les parsers Leboncoin et SeLoger avec de vrais e-mails `.eml` (ils ont été
     écrits sur des exemples reconstitués) ;
   - renseigner les expressions régulières des autres portails (`docs/sources.md`) ;
-  - ajouter les agences du 49 ;
-  - puis le lot 2 (voir `docs/decisions.md`).
+  - ajouter les agences du 49 (une première agence, configurée et testée, est dans la recette).
+
+## Pièges vus en recette NAS
+- Dossier `backups` : sur un partage Synology, ce sont les ACL héritées qui comptent ; il faut
+  une règle « Everyone » lecture/écriture (File Station), un `chown` ne suffit pas.
+- Ne jamais versionner le domaine personnel ni l'adresse de la boîte d'alertes (dépôt public) :
+  les notes personnelles vont dans des fichiers `*.local.md`, ignorés par Git.
+- Leboncoin : un seul compte par numéro de téléphone. Les alertes sont redirigées depuis une
+  boîte perso par une règle « Rediriger vers » (pas « Transférer », qui change l'expéditeur).
