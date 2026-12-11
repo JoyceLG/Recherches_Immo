@@ -12,6 +12,8 @@ export const router = createRouter({
       component: () => import('@/layouts/AppLayout.vue'),
       children: [
         { path: '', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
+        { path: 'resultats', name: 'results', component: () => import('@/views/ResultsView.vue') },
+        { path: 'biens/:id', name: 'property', component: () => import('@/views/PropertyView.vue'), props: true },
         { path: 'annonces', name: 'listings', component: () => import('@/views/ListingsView.vue') },
         { path: 'recherches', name: 'searches', component: () => import('@/views/SearchesView.vue') },
         { path: 'recherches/nouvelle', name: 'search-new', component: () => import('@/views/SearchEditView.vue') },

@@ -88,6 +88,9 @@ onMounted(load)
       </Column>
       <Column header="" body-class="actions">
         <template #body="{ data }">
+          <RouterLink :to="{ path: '/resultats', query: { recherche: data.id, vue: 'tous' } }">
+            <Button icon="pi pi-home" text rounded v-tooltip="'Voir les biens'" />
+          </RouterLink>
           <template v-if="canEdit(data)">
             <Button :icon="data.active ? 'pi pi-pause' : 'pi pi-play'" text rounded v-tooltip="data.active ? 'Mettre en pause' : 'Activer'" @click="toggle(data)" />
             <RouterLink :to="`/recherches/${data.id}`"><Button icon="pi pi-pencil" text rounded v-tooltip="'Modifier'" /></RouterLink>

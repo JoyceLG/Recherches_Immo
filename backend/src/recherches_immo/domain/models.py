@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -25,6 +27,7 @@ from recherches_immo.domain.enums import (
     JobStatus,
     JobTrigger,
     ListingStatus,
+    PropertyStatus,
     PropertyType,
     Role,
     SourceKind,
@@ -104,6 +107,10 @@ class Search(TimestampMixin, Base):
     source_ids: Mapped[list[int] | None] = mapped_column(ARRAY(Integer))
     notify: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Critères modifiés : le worker recalcule les biens correspondants.
+    needs_rematch: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), index=True
+    )
 
     owner: Mapped[User | None] = relationship()
 
@@ -125,7 +132,7 @@ class RawListing(Base):
 
 
 class Listing(Base):
-    """Annonce normalisée (une par source). Le regroupement en « biens » arrive au lot 2."""
+    """Annonce normalisée (une par source), rattachée à un bien (`property_id`)."""
 
     __tablename__ = "listings"
     __table_args__ = (UniqueConstraint("source_id", "external_id"),)
@@ -151,6 +158,9 @@ class Listing(Base):
     postal_code: Mapped[str | None] = mapped_column(String(5), index=True)
     insee_code: Mapped[str | None] = mapped_column(String(5), index=True)
     location: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
+    # Coordonnées en clair (copie de `location`), pour le matching et la carte.
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
     dpe: Mapped[str | None] = mapped_column(String(1))
     ges: Mapped[str | None] = mapped_column(String(1))
     photos: Mapped[list[str]] = mapped_column(JSONB, default=list)
@@ -162,8 +172,18 @@ class Listing(Base):
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     price_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    property_id: Mapped[int | None] = mapped_column(
+        ForeignKey("properties.id", ondelete="SET NULL"), index=True
+    )
+    # Empreinte (dHash, 64 bits en hexadécimal) de la première photo, pour le dédoublonnage.
+    photo_hash: Mapped[str | None] = mapped_column(String(16))
+    # Nouvelle ou modifiée : à géocoder, rattacher à un bien et rapprocher des recherches.
+    needs_processing: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), index=True
+    )
 
     source: Mapped[Source] = relationship()
+    property: Mapped["Property | None"] = relationship(back_populates="listings")
     price_history: Mapped[list["PriceHistory"]] = relationship(
         back_populates="listing", order_by="PriceHistory.observed_at", cascade="all, delete-orphan"
     )
@@ -180,6 +200,148 @@ class PriceHistory(Base):
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     listing: Mapped[Listing] = relationship(back_populates="price_history")
+
+
+class Property(Base):
+    """Bien immobilier : regroupe les annonces d'un même bien publiées sur plusieurs sites."""
+
+    __tablename__ = "properties"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_type: Mapped[PropertyType] = mapped_column(
+        _enum(PropertyType, "property_type"), default=PropertyType.AUTRE
+    )
+    title: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    # Prix le plus bas parmi les annonces actives.
+    price: Mapped[int | None] = mapped_column(Integer, index=True)
+    previous_price: Mapped[int | None] = mapped_column(Integer)
+    living_area: Mapped[float | None] = mapped_column(Numeric(8, 2))
+    land_area: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    rooms: Mapped[int | None] = mapped_column(Integer)
+    bedrooms: Mapped[int | None] = mapped_column(Integer)
+    city: Mapped[str | None] = mapped_column(String(120))
+    postal_code: Mapped[str | None] = mapped_column(String(5), index=True)
+    insee_code: Mapped[str | None] = mapped_column(String(5), index=True)
+    location: Mapped[Any | None] = mapped_column(Geometry("POINT", srid=4326))
+    # Coordonnées en clair (copie de `location`), pour le matching et la carte.
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    dpe: Mapped[str | None] = mapped_column(String(1))
+    ges: Mapped[str | None] = mapped_column(String(1))
+    photos: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # Caractéristiques détectées dans les textes (garage, chauffage, constructible…).
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[PropertyStatus] = mapped_column(
+        _enum(PropertyStatus, "property_status"), default=PropertyStatus.NOUVEAU, index=True
+    )
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status_changed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    price_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    listings: Mapped[list[Listing]] = relationship(back_populates="property")
+    price_history: Mapped[list["PropertyPrice"]] = relationship(
+        order_by="PropertyPrice.observed_at", cascade="all, delete-orphan"
+    )
+    status_history: Mapped[list["PropertyStatusChange"]] = relationship(
+        order_by="PropertyStatusChange.changed_at", cascade="all, delete-orphan"
+    )
+    notes: Mapped[list["PropertyNote"]] = relationship(
+        order_by="PropertyNote.created_at", cascade="all, delete-orphan"
+    )
+
+
+class PropertyPrice(Base):
+    __tablename__ = "property_prices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    price: Mapped[int] = mapped_column(Integer)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PropertyStatusChange(Base):
+    __tablename__ = "property_status_changes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[PropertyStatus] = mapped_column(_enum(PropertyStatus, "property_status"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    user: Mapped[User | None] = relationship()
+
+
+class PropertyNote(TimestampMixin, Base):
+    """Note d'un membre du foyer sur un bien (visible par tous, signée par son auteur)."""
+
+    __tablename__ = "property_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    property_id: Mapped[int] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    body: Mapped[str] = mapped_column(Text)
+
+    user: Mapped[User | None] = relationship()
+
+
+class SearchMatch(Base):
+    """Bien correspondant à une recherche. `to_check` : critères non vérifiables (info absente)."""
+
+    __tablename__ = "search_matches"
+
+    search_id: Mapped[int] = mapped_column(
+        ForeignKey("searches.id", ondelete="CASCADE"), primary_key=True
+    )
+    property_id: Mapped[int] = mapped_column(
+        ForeignKey("properties.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    to_check: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    first_matched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_matched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GeoPlace(Base):
+    """Cache du géocodage des communes (« nom normalisé|code postal »), y compris les échecs."""
+
+    __tablename__ = "geo_places"
+
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    found: Mapped[bool] = mapped_column(Boolean)
+    insee_code: Mapped[str | None] = mapped_column(String(5))
+    name: Mapped[str | None] = mapped_column(String(120))
+    postal_code: Mapped[str | None] = mapped_column(String(5))
+    lat: Mapped[float | None] = mapped_column(Float)
+    lon: Mapped[float | None] = mapped_column(Float)
+    resolved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TrustedDevice(Base):
+    """Appareil de confiance : le code TOTP n'y est redemandé que tous les X jours."""
+
+    __tablename__ = "trusted_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # Empreinte SHA-256 du jeton stocké dans le cookie (le jeton lui-même n'est pas conservé).
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    label: Mapped[str] = mapped_column(String(200))
+    # Révocation automatique si le mot de passe ou la 2FA changent (users.token_version).
+    token_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    totp_verified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ProcessedEmail(Base):

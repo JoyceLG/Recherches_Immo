@@ -48,6 +48,10 @@ Relancez-le après chaque étape importante (reverse proxy, alertes créées, le
 | 2.7 | En admin : réinitialiser la 2FA du membre | Le membre doit la reconfigurer à sa prochaine connexion |
 | 2.8 | Depuis un téléphone en 4G : ouvrir `https://immo.votre-nom.synology.me` | Cadenas valide, page de connexion |
 | 2.9 | Ouvrir `https://immo.votre-nom.synology.me/api/docs` | Page « Not Found » (documentation désactivée) |
+| 2.10 | Connexion : cocher « Faire confiance à cet appareil » à la saisie du code ; se déconnecter, se reconnecter | Seul le mot de passe est demandé ; *Mon compte* liste l'appareil (« Cet appareil ») |
+| 2.11 | Depuis un autre navigateur ou en navigation privée | Le code reste demandé |
+| 2.12 | *Mon compte* › retirer l'appareil, puis se reconnecter | Le code est de nouveau demandé |
+| 2.13 | *Utilisateurs* › *Appareils de confiance* : mettre 0 jour | La case n'est plus proposée à la saisie du code ; remettre 30 |
 
 ## 3. Boîte mail et alertes des portails
 
@@ -100,8 +104,28 @@ Si la page de résultats est vide sans JavaScript, notez le site : il relèvera 
 | 5.3 | Rouvrir la recherche | Toutes les valeurs saisies sont conservées |
 | 5.4 | Mettre en pause, réactiver, supprimer une recherche de test | OK |
 
-Le rapprochement entre annonces et recherches, et donc les alertes, arrive au lot 2. À ce stade,
-on valide seulement la saisie et l'enregistrement.
+Les alertes (e-mail, Telegram) arrivent au lot 2b.
+
+## 5 bis. Biens et résultats (lot 2a)
+
+Au premier démarrage de la version, le worker traite toutes les annonces déjà collectées
+(géocodage, regroupement, rapprochement des recherches) : comptez quelques minutes.
+
+| # | Action | Résultat attendu |
+|---|---|---|
+| 5b.1 | *Résultats*, « Tous les biens » | Les biens apparaissent avec photo, prix, surfaces, commune (noms officiels, accents compris) |
+| 5b.2 | Choisir une recherche dans la liste en haut | Seuls les biens correspondants ; les critères invérifiables sont listés en jaune (« DPE inconnu »…) |
+| 5b.3 | Vérifier 3 biens écartés à tort ou retenus à tort | Aucun : un bien n'est écarté que si une information connue contredit un critère |
+| 5b.4 | Un même bien publié par l'agence et sur un portail | Un seul bien, badge « 2 sites », les deux annonces dans la fiche |
+| 5b.5 | Onglet *Carte* | Fond IGN, points colorés par statut au centre des communes ; clic → fiche |
+| 5b.6 | Fiche : changer le statut en « Favori », ajouter une note | Statut et note visibles par les autres membres, avec auteur et date ; onglet *Favoris* à jour |
+| 5b.7 | Onglet *Pipeline* | Une colonne par statut ; changer le statut d'une carte la déplace |
+| 5b.8 | Modifier le budget d'une recherche, attendre une minute | Les résultats de la recherche sont recalculés |
+| 5b.9 | Le lendemain : une annonce dont le prix a baissé | Badge « −x % » sur la carte, point ajouté à l'historique des prix de la fiche |
+| 5b.10 | Écarter un bien, puis onglet *Écartés* › « Reprendre » | Le bien quitte *Écartés* et revient dans *À consulter* ; l'historique des statuts garde la trace |
+
+Signalez tout regroupement erroné (deux biens différents fusionnés, ou un même bien en double)
+avec les deux fiches : les seuils du dédoublonnage s'ajustent.
 
 ## 6. Robustesse
 
@@ -125,7 +149,8 @@ Après 24 h, dans le *Moniteur de ressources* de DSM et avec le script de vérif
 La version est validée si :
 
 - `verifier-installation.sh` affiche 0 échec ;
-- les sections 2, 3 (Leboncoin et SeLoger), 5 et 6 sont conformes ;
+- les sections 2, 3 (Leboncoin et SeLoger), 5, 5 bis (à partir du lot 2a) et 6 sont
+  conformes ;
 - aucun écart bloquant n'est relevé sur l'extraction des annonces.
 
 Fusionnez alors la pull request : l'image `latest` est publiée. Repassez ensuite

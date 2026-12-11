@@ -31,7 +31,10 @@ rapports et métriques de marché.
   - `domain/` : enums et modèles ORM ; `schemas/` : Pydantic (dont `SearchCriteria`) ;
   - `connectors/` : registre de plugins `@register`, `email_alerts/` (IMAP + un parser par
     portail), `scrapers/` (`html_list` configurable par sélecteurs CSS) ;
-  - `pipeline/` : normalisation, ingestion ; `services/` : collecte, sauvegarde, seed, géo ;
+  - `pipeline/` : normalisation, ingestion, `features` (caractéristiques des textes), `dedup`
+    (score de dédoublonnage), `matching` (critères → « à vérifier ») ;
+  - `services/` : collecte, sauvegarde, seed, géo, `geocoding`, `photos` (dHash),
+    `properties` (annonces → biens → recherches, appelé par le worker), `devices` (2FA) ;
   - `api/` : application et routers ; `worker/` : planificateur ; `cli.py`.
 - `frontend/` : Vue 3 + TypeScript + Vite + Pinia + vue-router + PrimeVue 4 (thème Aura).
 - Une seule image Docker pour les rôles `web`, `worker` et `cli` (`docker/entrypoint.sh`).
@@ -47,7 +50,10 @@ rapports et métriques de marché.
 - Migrations : `uv run alembic revision --autogenerate -m "..."`, puis `uv run alembic check`
   (doit répondre « No new upgrade operations detected »).
 - Frontend : `cd frontend && npm ci && npm test && npm run typecheck && npm run build`.
-- CLI : `uv run recherches-immo migrate | seed | create-admin | check-imap | wait-schema`.
+- CLI : `uv run recherches-immo migrate | seed | create-admin | check-imap | wait-schema |
+  reread-emails --source <code>` (relire les e-mails d'une source après une correction de
+  parser ; sur le NAS : `sudo docker exec recherches-immo-worker-1 recherches-immo
+  reread-emails --source email_seloger`).
 
 ## Pièges connus
 - **Le dépôt Git est au format SHA-256.** Il faut Git ≥ 2.45. `actions/checkout` ne le gère
@@ -59,6 +65,8 @@ rapports et métriques de marché.
 - Les e-mails SeLoger n'ont que des liens de suivi opaques (`click.by.seloger.com`) : le parser
   résout le lien « Voir l'annonce » (`connectors/email_alerts/links.py`) en lisant l'en-tête
   `Location`, sans suivre la redirection. Ne jamais requêter seloger.com (anti-bot, 403).
+- Parsers à liens de suivi : tester aussi un e-mail à **une seule** annonce (la carte ne doit
+  pas englober l'en-tête et le pied de page de l'e-mail, cf. `_tracked_block`).
 - Avant de valider un scraper, vérifier que la page 2 diffère de la page 1 : beaucoup de sites
   d'agence paginent en JavaScript (alors `max_pages: 1`, tri par date).
 - email-validator refuse les domaines `.test` : les tests utilisent `@foyer.fr`.
@@ -66,11 +74,28 @@ rapports et métriques de marché.
 - Ne jamais commiter de secret : `.env` est ignoré, seul `.env.example` est versionné.
 
 ## État au 11/12/2026
-- Lot 1 (socle) terminé : branche `claude/lot1-socle`, PR JoyceLG/Recherches_Immo#1, CI au
-  vert, 93 tests backend. Recette NAS en cours avec l'image `pr-1`.
+- Lot 1 (socle) fusionné dans `main` (PR JoyceLG/Recherches_Immo#1). En service sur le NAS en
+  HTTPS sur un sous-domaine `immo.` du DDNS Synology ; recette faite : script de vérification
+  sans échec, scraper d'agence validé. Sections 2, 3 (alertes réelles), 5 et 6 de la recette
+  encore à dérouler en usage.
+- Correctif SeLoger fusionné (PR JoyceLG/Recherches_Immo#2) : liens de suivi résolus, offres
+  seloger-construire, relecture des e-mails non reconnus. Validé sur le NAS (⚡ Tester : 5
+  annonces sur un vrai e-mail).
+- Lot 2 cadré (`docs/decisions.md`) et découpé en 2a (biens et résultats) puis 2b (alertes et
+  sources). Lot 2a développé sur `claude/lot2-biens-alertes` (migration 0002), en recette.
+  Vérifié en local sur des données réelles (agence + e-mail SeLoger) : 22/22 annonces
+  géocodées, empreintes photo OK. Les pages du front n'ont pas pu être vues dans un navigateur
+  (extension Chrome indisponible) : à contrôler pendant la recette.
 - À suivre :
   - ajuster les parsers Leboncoin et SeLoger avec de vrais e-mails `.eml` (ils ont été
     écrits sur des exemples reconstitués) ;
   - renseigner les expressions régulières des autres portails (`docs/sources.md`) ;
-  - ajouter les agences du 49 ;
-  - puis le lot 2 (voir `docs/decisions.md`).
+  - ajouter les agences du 49 (une première agence, configurée et testée, est dans la recette).
+
+## Pièges vus en recette NAS
+- Dossier `backups` : sur un partage Synology, ce sont les ACL héritées qui comptent ; il faut
+  une règle « Everyone » lecture/écriture (File Station), un `chown` ne suffit pas.
+- Ne jamais versionner le domaine personnel ni l'adresse de la boîte d'alertes (dépôt public) :
+  les notes personnelles vont dans des fichiers `*.local.md`, ignorés par Git.
+- Leboncoin : un seul compte par numéro de téléphone. Les alertes sont redirigées depuis une
+  boîte perso par une règle « Rediriger vers » (pas « Transférer », qui change l'expéditeur).

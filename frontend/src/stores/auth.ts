@@ -31,8 +31,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   const login = async (email: string, password: string) =>
     apply(await api.post<AuthState>('/auth/login', { email, password }))
-  const verifyTotp = async (code: string) =>
-    apply(await api.post<AuthState>('/auth/totp/verify', { code }))
+  const verifyTotp = async (code: string, trustDevice = false) =>
+    apply(await api.post<AuthState>('/auth/totp/verify', { code, trust_device: trustDevice }))
   const setupTotp = () => api.post<TotpSetup>('/auth/totp/setup')
   const enableTotp = async (code: string) =>
     apply(await api.post<AuthState>('/auth/totp/enable', { code }))

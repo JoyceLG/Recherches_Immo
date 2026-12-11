@@ -55,3 +55,31 @@ def test_wait_schema(db: Session, capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.schema_is_current()
     cli.main(["wait-schema", "--timeout", "2"])
     assert "à jour" in capsys.readouterr().out
+
+
+def test_reread_emails(db: Session, capsys: pytest.CaptureFixture[str]) -> None:
+    from datetime import UTC, datetime
+
+    from sqlalchemy import func, select
+
+    from recherches_immo.connectors.base import ProcessedMessage
+    from recherches_immo.domain.models import JobRequest, ProcessedEmail, Source
+    from recherches_immo.pipeline.ingest import record_messages
+
+    seed_sources(db)
+    db.commit()
+    seloger = db.scalars(select(Source).where(Source.code == "email_seloger")).one()
+    lbc = db.scalars(select(Source).where(Source.code == "email_leboncoin")).one()
+    now = datetime.now(UTC)
+    record_messages(db, seloger.id, [ProcessedMessage("<s@x>", "a@seloger.com", "A", now, 1)])
+    record_messages(db, lbc.id, [ProcessedMessage("<l@x>", "a@leboncoin.fr", "B", now, 2)])
+    db.commit()
+
+    cli.main(["reread-emails", "--source", "email_seloger"])
+    assert "1 e-mail(s) de « SeLoger (alertes e-mail) » seront relus" in capsys.readouterr().out
+    db.expire_all()
+    assert db.scalars(select(ProcessedEmail.message_id)).all() == ["<l@x>"]
+    assert db.scalar(select(func.count()).select_from(JobRequest)) == 1
+
+    with pytest.raises(SystemExit, match="Source e-mail inconnue"):
+        cli.main(["reread-emails", "--source", "inconnue"])

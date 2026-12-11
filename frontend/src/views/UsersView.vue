@@ -3,6 +3,7 @@ import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
+import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Password from 'primevue/password'
@@ -13,7 +14,7 @@ import { useToast } from 'primevue/usetoast'
 import { onMounted, ref } from 'vue'
 
 import { api, ApiError } from '@/api/client'
-import type { Role, User } from '@/api/types'
+import type { Role, SecuritySettings, User } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/utils/format'
 
@@ -31,7 +32,22 @@ const resetting = ref<{ user: User; password: string } | null>(null)
 const error = ref<string | null>(null)
 
 const load = async () => (users.value = await api.get<User[]>('/users'))
-onMounted(load)
+const security = ref<SecuritySettings | null>(null)
+
+async function saveSecurity() {
+  if (!security.value) return
+  try {
+    security.value = await api.put<SecuritySettings>('/settings/security', security.value)
+    toast.add({ severity: 'success', summary: 'Paramètre enregistré', life: 2500 })
+  } catch (e) {
+    toast.add({ severity: 'error', summary: 'Erreur', detail: (e as ApiError).message, life: 5000 })
+  }
+}
+
+onMounted(async () => {
+  await load()
+  security.value = await api.get<SecuritySettings>('/settings/security')
+})
 
 async function update(user: User, changes: Record<string, unknown>, message: string) {
   try {
@@ -100,6 +116,18 @@ async function savePassword() {
       </Column>
     </DataTable>
 
+    <form v-if="security" class="panel security" @submit.prevent="saveSecurity">
+      <h2>Appareils de confiance</h2>
+      <p class="muted">
+        Sur un appareil de confiance, le code de double authentification n'est redemandé qu'après
+        ce nombre de jours (0 : toujours demandé, la case n'est plus proposée).
+      </p>
+      <div class="row">
+        <InputNumber v-model="security.trusted_device_days" input-id="trust-days" :min="0" :max="365" suffix=" jours" show-buttons />
+        <Button type="submit" label="Enregistrer" />
+      </div>
+    </form>
+
     <Dialog :visible="creating !== null" modal header="Ajouter un membre" :style="{ width: 'min(480px, 95vw)' }" @update:visible="creating = null">
       <form v-if="creating" class="grid" @submit.prevent="create">
         <Message v-if="error" severity="error" :closable="false" class="pre">{{ error }}</Message>
@@ -125,6 +153,19 @@ async function savePassword() {
 </template>
 
 <style scoped>
+.security {
+  margin-top: 1.5rem;
+  max-width: 640px;
+}
+.security h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
 :deep(.actions) {
   white-space: nowrap;
   text-align: right;

@@ -41,6 +41,18 @@ prévient le foyer des nouveautés et produit des rapports de marché.
 - **Annonces collectées** : liste filtrable avec photo, prix, surfaces et lieu.
 - **Journal** des collectes, sauvegarde quotidienne de la base (`pg_dump`, rotation).
 
+## Fonctionnalités du lot 2a
+
+- **Biens** : les annonces d'un même bien publiées sur plusieurs sites sont regroupées, avec
+  l'historique des prix et les baisses.
+- **Géocodage** à la commune, y compris les anciennes communes fusionnées.
+- **Résultats** par recherche : onglets Nouveaux / À consulter / Favoris / Tous / Écartés, vue
+  **pipeline** par statut, **carte** (Plan IGN), tri et filtres. Les critères que l'annonce ne
+  permet pas de vérifier (DPE inconnu…) sont signalés « à vérifier ».
+- **Fiche bien** : photos, caractéristiques, annonces par site, historique des prix, statut de
+  suivi commun au foyer et notes.
+- **Appareils de confiance** : le code 2FA n'est redemandé que tous les X jours (réglable).
+
 ## Démarrage rapide (développement)
 
 Prérequis : Docker, [uv](https://docs.astral.sh/uv/), Node 22.
@@ -112,7 +124,8 @@ Voir [docs/deploiement-nas.md](docs/deploiement-nas.md). La même image tourne s
 | Lot | Contenu | État |
 |---|---|---|
 | 1 | Socle : Docker, BDD, auth + 2FA, sources, recherches, connecteurs e-mail et HTML, worker, CI | ✅ |
-| 2 | Normalisation et géocodage, dédoublonnage en « biens », historique des prix, matching des recherches, alertes e-mail et Telegram, pages Résultats, Fiche bien, pipeline et notes | à venir |
+| 2a | Géocodage, dédoublonnage en « biens », historique des prix, matching des recherches, pages Résultats, Fiche bien, pipeline et notes, appareils de confiance | en recette |
+| 2b | Alertes e-mail et Telegram, autres portails, agences du 49, constructeurs et lotisseurs | à venir |
 | 3 | Import DVF (49), Géorisques, DPE ADEME, PLU, métriques et tableau de bord, score, rapport périodique configurable, module LLM optionnel | à venir |
 | V2 | MailPlus sur le NAS, worker « lourd » (navigateur headless), notaires et enchères, fusion manuelle des doublons | plus tard |
 

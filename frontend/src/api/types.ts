@@ -28,6 +28,20 @@ export interface User {
 export interface AuthState {
   stage: AuthStage
   user: User | null
+  trusted_device_days?: number | null
+}
+
+export interface TrustedDevice {
+  id: number
+  label: string
+  created_at: string
+  last_used_at: string
+  expires_at: string
+  current: boolean
+}
+
+export interface SecuritySettings {
+  trusted_device_days: number
 }
 
 export interface TotpSetup {
@@ -180,4 +194,101 @@ export interface Commune {
   departement: string | null
   lat: number | null
   lon: number | null
+}
+
+// --- Biens (lot 2a) ---------------------------------------------------------------------------
+
+export type PropertyStatus =
+  | 'nouveau'
+  | 'a_consulter'
+  | 'favori'
+  | 'contacte'
+  | 'visite'
+  | 'offre'
+  | 'ecarte'
+
+export interface PropertySummary {
+  id: number
+  property_type: PropertyType
+  title: string | null
+  price: number | null
+  previous_price: number | null
+  price_changed_at: string | null
+  living_area: number | null
+  land_area: number | null
+  rooms: number | null
+  bedrooms: number | null
+  city: string | null
+  postal_code: string | null
+  lat: number | null
+  lon: number | null
+  photo: string | null
+  status: PropertyStatus
+  is_active: boolean
+  first_seen_at: string
+  last_seen_at: string
+  sources_count: number
+  notes_count: number
+  to_check: string[]
+  offer: string | null
+}
+
+export interface PropertyPage {
+  total: number
+  items: PropertySummary[]
+  counts: Partial<Record<PropertyStatus, number>>
+}
+
+export interface MapPoint {
+  id: number
+  lat: number
+  lon: number
+  price: number | null
+  status: PropertyStatus
+  property_type: PropertyType
+  title: string | null
+}
+
+export interface PropertyNote {
+  id: number
+  user_id: number | null
+  user_name: string | null
+  body: string
+  created_at: string
+  updated_at: string
+}
+
+export interface PropertyDetail extends PropertySummary {
+  description: string | null
+  dpe: string | null
+  ges: string | null
+  insee_code: string | null
+  photos: string[]
+  attributes: {
+    features?: Record<string, boolean>
+    heating?: string[]
+    buildable?: boolean
+    serviced?: boolean
+    works?: boolean
+    year_built?: number
+    offre?: string
+  }
+  status_changed_at: string | null
+  status_changed_by: string | null
+  listings: {
+    id: number
+    source_id: number
+    source_name: string
+    url: string | null
+    title: string | null
+    price: number | null
+    status: 'active' | 'removed'
+    first_seen_at: string
+    last_seen_at: string
+    price_changed_at: string | null
+  }[]
+  price_history: { price: number; observed_at: string }[]
+  status_history: { status: PropertyStatus; user_name: string | null; changed_at: string }[]
+  notes: PropertyNote[]
+  matches: { search_id: number; search_name: string; to_check: string[]; first_matched_at: string }[]
 }
