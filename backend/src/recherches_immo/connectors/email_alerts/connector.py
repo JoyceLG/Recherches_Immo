@@ -13,7 +13,9 @@ from recherches_immo.connectors.base import (
     ProcessedMessage,
 )
 from recherches_immo.connectors.email_alerts.imap_client import ImapMailbox, Mailbox
+from recherches_immo.connectors.email_alerts.links import TrackingLinkResolver
 from recherches_immo.connectors.email_alerts.parsers import PARSERS, AlertParser
+from recherches_immo.connectors.email_alerts.parsers.base import LinkResolver
 from recherches_immo.connectors.registry import register
 from recherches_immo.core.config import Settings
 from recherches_immo.domain.enums import SourceKind
@@ -77,18 +79,32 @@ class EmailAlertConnector(Connector):
     config_model = EmailAlertConfig
     config: EmailAlertConfig
 
-    # Injectable pour les tests.
+    # Injectables pour les tests.
     mailbox: Mailbox | None = None
+    link_resolver: LinkResolver | None = None
 
-    def build_parser(self) -> AlertParser:
+    def build_parser(self, resolve_link: LinkResolver | None = None) -> AlertParser:
         cls = PARSERS[self.config.parser]
-        if self.config.listing_url_regex:
-            return cls(re.compile(self.config.listing_url_regex))
-        return cls()
+        regex = re.compile(self.config.listing_url_regex) if self.config.listing_url_regex else None
+        return cls(regex, resolve_link=resolve_link)
 
     def collect(self, ctx: CollectContext) -> CollectResult:
         mailbox = self.mailbox or mailbox_from_settings(ctx.settings)
-        parser = self.build_parser()
+        cls = PARSERS[self.config.parser]
+        own_resolver: TrackingLinkResolver | None = None
+        resolver = self.link_resolver
+        if resolver is None and cls.tracking_hosts:
+            own_resolver = TrackingLinkResolver(
+                cls.tracking_hosts, ctx.settings.http_user_agent, ctx.settings.http_timeout_s
+            )
+            resolver = own_resolver
+        try:
+            return self._collect(ctx, mailbox, self.build_parser(resolver))
+        finally:
+            if own_resolver is not None:
+                own_resolver.close()
+
+    def _collect(self, ctx: CollectContext, mailbox: Mailbox, parser: AlertParser) -> CollectResult:
         since = (datetime.now(UTC) - timedelta(days=ctx.settings.imap_lookback_days)).date()
         result = CollectResult()
         messages = mailbox.fetch(

@@ -15,7 +15,7 @@ préférez les alertes e-mail du site quand elles existent.
 | Source | Expéditeur filtré | Parser | État |
 |---|---|---|---|
 | Leboncoin | `leboncoin.fr` | `leboncoin` | prêt |
-| SeLoger | `seloger.com` | `seloger` | prêt |
+| SeLoger | `seloger.com` | `seloger` | prêt (liens de suivi résolus) |
 | Bien'ici | `bienici.com` | `generic` | regex à renseigner |
 | Logic-Immo | `logic-immo.com` | `generic` | regex à renseigner |
 | Ouest-France Immo | `ouestfrance-immo.com` | `generic` | regex à renseigner |
@@ -34,10 +34,23 @@ préférez les alertes e-mail du site quand elles existent.
    l'identifiant de l'annonce, par exemple `bienici\.com/annonce/vente/[^/]+/[^/]+/([\w-]+)`.
    Les liens de suivi (redirections) sont décodés automatiquement.
 
-> Les parsers Leboncoin et SeLoger ont été écrits à partir d'e-mails d'exemple reconstitués.
-> Dès réception des premiers vrais e-mails, ajoutez-en un (anonymisé) dans
-> `backend/tests/fixtures/emails/` et ajustez le parser si besoin. La méthode d'extraction (un
-> bloc HTML par lien d'annonce) résiste bien aux changements de mise en page.
+> Le parser Leboncoin a été écrit à partir d'un e-mail d'exemple reconstitué. Dès réception
+> des premiers vrais e-mails, ajoutez-en un (anonymisé) dans `backend/tests/fixtures/emails/`
+> et ajustez le parser si besoin. La méthode d'extraction (un bloc HTML par lien d'annonce)
+> résiste bien aux changements de mise en page.
+
+**SeLoger** (vérifié sur un vrai e-mail en décembre 2026) : tous les liens de l'e-mail passent
+par le service de suivi `click.by.seloger.com`, sans l'adresse de l'annonce. Le parser repère
+chaque annonce par son lien « Voir l'annonce » et demande au service de suivi l'adresse de
+destination (une requête par annonce, sans suivre la redirection : la page de SeLoger n'est
+jamais chargée). La surface habitable est déduite du prix et du prix au m² affiché ; les offres
+« Terrain+Maison » des constructeurs mènent au site seloger-construire et sont classées en
+maisons. Une destination d'un format inconnu ne bloque pas l'e-mail : l'annonce est gardée avec
+son adresse réelle.
+
+Un e-mail non reconnu ou en erreur (lien de suivi injoignable, parser à corriger) est relu à
+chaque collecte tant qu'il a moins de `IMAP_LOOKBACK_DAYS` jours : une correction de parser
+s'applique donc aux e-mails déjà reçus.
 
 ## Agences et lotisseurs du Maine-et-Loire (à configurer)
 
@@ -73,11 +86,45 @@ CSS sont donc à établir lors de la mise en service, en suivant la méthode ci-
 ```
 
 1. Ouvrez la page de résultats dans un navigateur, puis l'inspecteur (clic droit → Inspecter).
+   Triez-la par **date (plus récentes d'abord)** si le site le permet.
 2. `item_selector` : l'élément qui entoure une annonce (une « carte »).
 3. `fields` : sélecteurs relatifs à la carte. Le suffixe `@attr` lit un attribut. Un champ absent
    est déduit du texte de la carte (prix, surfaces, pièces, ville, DPE).
 4. `external_id_regex` : extrait l'identifiant stable de l'annonce depuis son URL.
-5. « Tester » affiche les 5 premières annonces reconnues sans rien enregistrer.
+5. **Pagination** : ouvrez la page 2 avec JavaScript désactivé (ou comparez ses premières
+   annonces avec celles de la page 1). Si c'est la même liste, la pagination se fait en
+   JavaScript : supprimez `next_page_selector`, mettez `max_pages` à 1 et gardez le tri par date.
+   La collecte régulière de la première page suffit alors pour repérer les nouveautés.
+6. « Tester » affiche les 5 premières annonces reconnues sans rien enregistrer.
+
+#### Exemple réel : agence Nicole Joubert (Angers et alentours)
+
+Site WordPress, annonces en HTML, pagination en JavaScript, tri par défaut « Plus récents ».
+Une page de départ par type de bien (le filtre du site n'en accepte qu'un) :
+
+```json
+{
+  "start_urls": [
+    "https://www.nicole-joubert.fr/nos-biens/?transaction=vente&type=maison&tri=recent",
+    "https://www.nicole-joubert.fr/nos-biens/?transaction=vente&type=terrain&tri=recent"
+  ],
+  "item_selector": "article.card:not(.om-wall)",
+  "link_selector": "a.card__link",
+  "fields": {
+    "title": ".title",
+    "price": ".price",
+    "surface": ".specs",
+    "location": ".loc",
+    "image": "img.lazyload@data-src"
+  },
+  "external_id_regex": "/annonces/([^/?#]+)/?$",
+  "max_pages": 1,
+  "min_delay_s": 5
+}
+```
+
+Les photos sont chargées en différé : l'image réelle est dans `data-src`, pas dans `src`. Les
+cartes `.om-wall` sont des encarts publicitaires.
 
 Si un site affiche ses annonces en JavaScript (page vide sans navigateur), il faudra le worker
 « navigateur » prévu en V2. Utilisez son alerte e-mail en attendant.

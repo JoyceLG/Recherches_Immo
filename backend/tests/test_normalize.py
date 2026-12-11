@@ -89,3 +89,12 @@ def test_energy() -> None:
 )
 def test_infer_property_type(texts: tuple[str | None, ...], expected: PropertyType) -> None:
     assert nz.infer_property_type(*texts) == expected
+
+
+def test_location_on_two_lines() -> None:
+    from recherches_immo.pipeline.normalize import parse_location_lines
+
+    assert parse_location_lines(["98 m²", "Val d'Erdre-Auxence", "(49370)", "Voir"]) == (
+        "Val d'Erdre-Auxence",
+        "49370",
+    )

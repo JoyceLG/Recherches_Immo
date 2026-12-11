@@ -143,6 +143,8 @@ def _copy_fields(listing: Listing, item: RawListing) -> bool:
 
 
 def record_messages(session: Session, source_id: int, messages: list[ProcessedMessage]) -> None:
+    """Journal des e-mails lus. Un e-mail relu (non reconnu ou en erreur la fois précédente)
+    met à jour sa ligne existante."""
     for msg in messages:
         if msg.error:
             status = EmailStatus.ERROR
@@ -150,23 +152,27 @@ def record_messages(session: Session, source_id: int, messages: list[ProcessedMe
             status = EmailStatus.UNRECOGNIZED
         else:
             status = EmailStatus.PROCESSED
-        session.add(
-            ProcessedEmail(
-                message_id=msg.message_id[:512],
-                source_id=source_id,
-                sender=msg.sender,
-                subject=msg.subject,
-                received_at=msg.received_at,
-                status=status,
-                listings_found=msg.listings_found,
-                error=msg.error,
-            )
-        )
+        message_id = msg.message_id[:512]
+        row = session.scalar(select(ProcessedEmail).where(ProcessedEmail.message_id == message_id))
+        if row is None:
+            row = ProcessedEmail(message_id=message_id)
+            session.add(row)
+        row.source_id = source_id
+        row.sender = msg.sender
+        row.subject = msg.subject
+        row.received_at = msg.received_at
+        row.processed_at = datetime.now(UTC)
+        row.status = status
+        row.listings_found = msg.listings_found
+        row.error = msg.error
     session.flush()
 
 
 def is_message_processed(session: Session, message_id: str) -> bool:
-    return (
-        session.scalar(select(ProcessedEmail.id).where(ProcessedEmail.message_id == message_id))
-        is not None
+    """Seuls les e-mails dont des annonces ont été extraites sont définitivement traités. Les
+    autres (non reconnus, en erreur) sont relus tant qu'ils restent dans la fenêtre de lecture
+    IMAP : une correction de parser s'applique ainsi aux e-mails déjà reçus."""
+    status = session.scalar(
+        select(ProcessedEmail.status).where(ProcessedEmail.message_id == message_id)
     )
+    return status == EmailStatus.PROCESSED

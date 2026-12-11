@@ -135,11 +135,16 @@ def parse_location(text: str | None) -> tuple[str | None, str | None]:
 
 
 def parse_location_lines(lines: list[str]) -> tuple[str | None, str | None]:
-    """Cherche la localisation ligne par ligne (évite de coller la ville au texte voisin)."""
-    for line in lines:
+    """Cherche la localisation ligne par ligne (évite de coller la ville au texte voisin).
+    Gère aussi la ville et le code postal sur deux lignes : « Angers » puis « (49000) »."""
+    for i, line in enumerate(lines):
         city, cp = parse_location(line)
         if cp:
             return city, cp
+        if i + 1 < len(lines) and re.fullmatch(r"\(?\d{5}\)?", lines[i + 1].strip()):
+            city, cp = parse_location(f"{line} ({lines[i + 1].strip(' ()')})")
+            if cp:
+                return city, cp
     return parse_location(" ".join(lines))
 
 
