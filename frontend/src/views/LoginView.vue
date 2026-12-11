@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
 import InputOtp from 'primevue/inputotp'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
@@ -21,6 +22,8 @@ const email = ref('')
 const password = ref('')
 const code = ref('')
 const setup = ref<TotpSetup | null>(null)
+const trustDays = ref(0)
+const trustDevice = ref(false)
 const error = ref<string | null>(null)
 const busy = ref(false)
 
@@ -47,7 +50,10 @@ const submitCredentials = () =>
     const state = await auth.login(email.value, password.value)
     password.value = ''
     if (state.stage === 'full') return finish()
-    if (state.stage === 'totp_pending') step.value = 'totp'
+    if (state.stage === 'totp_pending') {
+      trustDays.value = state.trusted_device_days ?? 0
+      step.value = 'totp'
+    }
     if (state.stage === 'totp_enroll') {
       setup.value = await auth.setupTotp()
       step.value = 'enroll'
@@ -56,7 +62,7 @@ const submitCredentials = () =>
 
 const submitTotp = () =>
   run(async () => {
-    await auth.verifyTotp(code.value)
+    await auth.verifyTotp(code.value, trustDevice.value)
     await finish()
   })
 
@@ -106,6 +112,12 @@ function restart() {
       <form v-else-if="step === 'totp'" class="grid" @submit.prevent="submitTotp">
         <p>Saisissez le code à 6 chiffres affiché par votre application d'authentification.</p>
         <InputOtp v-model="code" :length="6" integer-only class="otp" />
+        <div v-if="trustDays > 0" class="trust">
+          <Checkbox v-model="trustDevice" input-id="trust" binary />
+          <label for="trust">
+            Faire confiance à cet appareil : ne plus demander le code pendant {{ trustDays }} jours
+          </label>
+        </div>
         <Button type="submit" label="Valider" :loading="busy" :disabled="code.length !== 6" />
         <Button type="button" label="Changer de compte" text @click="restart" />
       </form>
@@ -155,6 +167,12 @@ function restart() {
 }
 .otp {
   justify-content: center;
+}
+.trust {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.9rem;
 }
 .qr {
   display: flex;

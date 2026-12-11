@@ -71,8 +71,9 @@ onMounted(async () => {
       <span class="muted">{{ total }} annonce(s)</span>
     </div>
     <p class="muted">
-      Vue brute des annonces, par source. Le regroupement en biens (doublons entre sites), le suivi
-      (favoris, à consulter…) et la fiche détaillée arrivent au lot 2.
+      Vue brute des annonces, par source. Les annonces d'un même bien publiées sur plusieurs sites
+      sont regroupées dans les <RouterLink to="/resultats">Résultats</RouterLink>, avec le suivi du
+      foyer et la fiche détaillée.
     </p>
     <div class="row filters">
       <IconField>

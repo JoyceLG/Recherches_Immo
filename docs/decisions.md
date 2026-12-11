@@ -48,7 +48,7 @@ des jobs, sauvegardes, CI, documentation et procédure de recette.
 ### Lot 2 — Biens et alertes
 Livré en deux pull requests, chacune avec sa recette sur le NAS.
 
-**Lot 2a — Biens et résultats**
+**Lot 2a — Biens et résultats** (en recette, branche `claude/lot2-biens-alertes`)
 - Géocodage via la BAN / Géoplateforme (centre de la commune quand l'adresse est inconnue).
 - Dédoublonnage des annonces en « biens » (prix, surfaces, commune, similarité du texte,
   empreinte de la première photo) et historique des prix par bien.

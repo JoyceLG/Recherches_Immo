@@ -55,7 +55,7 @@ def item(ext_id: str, **kw: Any) -> RawListing:
         "living_area": 108.0,
         "land_area": 746.0,
         "bedrooms": 4,
-        "city": "Segré-en-Anjou Bleu",
+        "city": "SEGRE EN ANJOU BLEU",
         "postal_code": "49500",
         "photos": [f"https://photos.example/{ext_id}.jpg"],
     }
@@ -95,11 +95,12 @@ def test_same_house_on_two_sources_forms_one_property(db: Session) -> None:
     assert prop.price == 229000  # le moins cher des deux
     assert prop.previous_price is None  # pas une baisse : une autre annonce moins chère
     assert (prop.insee_code, prop.lat, prop.lon) == ("49331", 47.686, -0.872)
+    assert prop.city == "Segré-en-Anjou Bleu"
     assert len(prop.photos) == 2 and prop.rooms == 5
     assert prop.attributes["features"] == {"plain_pied": True}
     assert db.scalar(select(func.count()).select_from(Listing).where(Listing.needs_processing)) == 0
     # Cache du géocodage : un seul appel pour deux annonces de la même commune.
-    assert geocoder.calls == [("Segré-en-Anjou Bleu", "49500")]
+    assert geocoder.calls == [("SEGRE EN ANJOU BLEU", "49500")]
     assert db.get(GeoPlace, "segre en anjou bleu|49500") is not None
 
 

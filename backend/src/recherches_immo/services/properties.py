@@ -42,6 +42,7 @@ from recherches_immo.services.geocoding import (
     Geocoder,
     GeocodingUnavailable,
     cached_locate,
+    normalize_name,
 )
 from recherches_immo.services.photos import HttpPhotoHasher, PhotoHasher
 
@@ -79,7 +80,8 @@ def geocode_listing(session: Session, listing: Listing, geocoder: Geocoder | Non
     listing.location = _point(place.lat, place.lon)
     if not listing.postal_code and place.postal_code:
         listing.postal_code = place.postal_code
-    if not listing.city:
+    if not listing.city or normalize_name(listing.city) == normalize_name(place.name):
+        # « MURS ERIGNE » → « Mûrs-Erigné ». Une ancienne commune garde son nom d'origine.
         listing.city = place.name
 
 

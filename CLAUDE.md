@@ -31,7 +31,10 @@ rapports et métriques de marché.
   - `domain/` : enums et modèles ORM ; `schemas/` : Pydantic (dont `SearchCriteria`) ;
   - `connectors/` : registre de plugins `@register`, `email_alerts/` (IMAP + un parser par
     portail), `scrapers/` (`html_list` configurable par sélecteurs CSS) ;
-  - `pipeline/` : normalisation, ingestion ; `services/` : collecte, sauvegarde, seed, géo ;
+  - `pipeline/` : normalisation, ingestion, `features` (caractéristiques des textes), `dedup`
+    (score de dédoublonnage), `matching` (critères → « à vérifier ») ;
+  - `services/` : collecte, sauvegarde, seed, géo, `geocoding`, `photos` (dHash),
+    `properties` (annonces → biens → recherches, appelé par le worker), `devices` (2FA) ;
   - `api/` : application et routers ; `worker/` : planificateur ; `cli.py`.
 - `frontend/` : Vue 3 + TypeScript + Vite + Pinia + vue-router + PrimeVue 4 (thème Aura).
 - Une seule image Docker pour les rôles `web`, `worker` et `cli` (`docker/entrypoint.sh`).
@@ -74,7 +77,10 @@ rapports et métriques de marché.
   seloger-construire, relecture des e-mails non reconnus. Validé sur le NAS (⚡ Tester : 5
   annonces sur un vrai e-mail).
 - Lot 2 cadré (`docs/decisions.md`) et découpé en 2a (biens et résultats) puis 2b (alertes et
-  sources). Branche en cours : `claude/lot2-biens-alertes`.
+  sources). Lot 2a développé sur `claude/lot2-biens-alertes` (migration 0002), en recette.
+  Vérifié en local sur des données réelles (agence + e-mail SeLoger) : 22/22 annonces
+  géocodées, empreintes photo OK. Les pages du front n'ont pas pu être vues dans un navigateur
+  (extension Chrome indisponible) : à contrôler pendant la recette.
 - À suivre :
   - ajuster les parsers Leboncoin et SeLoger avec de vrais e-mails `.eml` (ils ont été
     écrits sur des exemples reconstitués) ;

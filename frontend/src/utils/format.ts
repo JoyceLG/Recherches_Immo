@@ -5,12 +5,14 @@ const euro = new Intl.NumberFormat('fr-FR', {
 })
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const dateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 
 export const formatPrice = (v: number | null | undefined) => (v == null ? '—' : euro.format(v))
 export const formatArea = (v: number | null | undefined) =>
   v == null ? '—' : `${number.format(v)} m²`
 export const formatDateTime = (v: string | null | undefined) =>
   v ? dateTime.format(new Date(v)) : '—'
+export const formatDate = (v: string | null | undefined) => (v ? date.format(new Date(v)) : '—')
 
 export function formatInterval(minutes: number): string {
   if (minutes % 1440 === 0) return minutes === 1440 ? '1 fois par jour' : `tous les ${minutes / 1440} jours`

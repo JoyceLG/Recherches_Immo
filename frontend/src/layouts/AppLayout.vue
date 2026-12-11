@@ -10,7 +10,8 @@ const router = useRouter()
 
 const links = computed(() => [
   { to: '/', label: 'Tableau de bord', icon: 'pi pi-chart-line' },
-  { to: '/annonces', label: 'Annonces', icon: 'pi pi-home' },
+  { to: '/resultats', label: 'Résultats', icon: 'pi pi-home' },
+  { to: '/annonces', label: 'Annonces', icon: 'pi pi-inbox' },
   { to: '/recherches', label: 'Recherches', icon: 'pi pi-search' },
   { to: '/sources', label: 'Sources', icon: 'pi pi-globe' },
   { to: '/journal', label: 'Journal', icon: 'pi pi-list' },
