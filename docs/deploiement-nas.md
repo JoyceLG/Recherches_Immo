@@ -28,10 +28,18 @@ DSM. Les conteneurs n'écoutent que sur le NAS lui-même (`127.0.0.1`).
      `openssl rand -hex 32` ;
    - `PUBLIC_URL` : `https://votre-nom.synology.me` ;
    - `IMAP_*` : la boîte dédiée.
-3. Créez le sous-dossier `backups`. Le conteneur écrit avec l'utilisateur d'UID 1000 : en SSH,
-   lancez `sudo chown 1000:1000 /volume1/docker/recherches-immo/backups`. Sans SSH : dans
-   File Station, *Propriétés › Permissions*, donnez lecture/écriture à « Everyone » sur ce
-   dossier.
+3. Créez le sous-dossier `backups` et donnez-lui le droit d'écriture. Le conteneur écrit avec
+   l'utilisateur d'UID 1000, qui n'est pas un compte DSM : sur un partage Synology, ce sont les
+   ACL qui comptent, et le dossier hérite de celles du partage `docker` (lecture seule pour
+   « Everyone »). Un `chown` ne suffit donc pas. Dans File Station : clic droit sur `backups` ›
+   *Propriétés* › onglet *Autorisation* › *Créer* :
+   - Utilisateur ou groupe : **Everyone** ; Type : **Autoriser** ;
+   - Appliquer à : **Ce dossier, les sous-dossiers et les fichiers** ;
+   - Autorisation : **Lecture** et **Écriture** ; puis *OK* et *Enregistrer*.
+
+   Une fois le projet démarré (étape 4), vérifiez en SSH depuis le dossier du projet :
+   `sudo docker compose exec -T worker sh -c 'touch /data/backups/.verif && rm /data/backups/.verif && echo ECRITURE_OK'`
+   doit afficher `ECRITURE_OK`.
 
 > Si Container Manager ne détecte pas le fichier, renommez `compose.yaml` en
 > `docker-compose.yml`.
