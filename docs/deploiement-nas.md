@@ -26,7 +26,7 @@ DSM. Les conteneurs n'écoutent que sur le NAS lui-même (`127.0.0.1`).
    `.env` et complétez-le :
    - `POSTGRES_PASSWORD` et `SECRET_KEY` : deux longues valeurs aléatoires, par exemple
      `openssl rand -hex 32` ;
-   - `PUBLIC_URL` : `https://votre-nom.synology.me` ;
+   - `PUBLIC_URL` : `https://immo.votre-nom.synology.me` ;
    - `IMAP_*` : la boîte dédiée.
 3. Créez le sous-dossier `backups` et donnez-lui le droit d'écriture. Le conteneur écrit avec
    l'utilisateur d'UID 1000, qui n'est pas un compte DSM : sur un partage Synology, ce sont les
@@ -90,9 +90,10 @@ Les autres membres du foyer se créent ensuite depuis la page **Utilisateurs**.
 
 ## 6. Publier le site en HTTPS
 
-Le site sera accessible à **`https://votre-nom.synology.me`**. On utilise directement le nom
-DDNS, sans sous-domaine : c'est le plus simple et un seul certificat suffit. Le port 443 de ce
-nom est alors entièrement dédié à l'application ; DSM reste accessible en local sur le port 5001.
+Le site sera accessible à **`https://immo.votre-nom.synology.me`**. Le DDNS Synology fait pointer
+tous les sous-domaines (`*.votre-nom.synology.me`) vers le NAS : chaque application hébergée a son
+sous-domaine, et le domaine racine `votre-nom.synology.me` est réservé au futur portail qui
+regroupera les sites du NAS. DSM reste accessible en local sur le port 5001.
 
 Avant de commencer, vérifiez que :
 
@@ -106,16 +107,21 @@ Avant de commencer, vérifiez que :
 
 *Panneau de configuration › Sécurité › Certificat*.
 
-- Si la liste contient déjà un certificat pour `votre-nom.synology.me` (DSM en propose un à
-  la création du DDNS), passez à 6.2.
-- Sinon : *Ajouter › Ajouter un nouveau certificat › Suivant › Obtenir un certificat auprès de
-  Let's Encrypt › Suivant*, puis :
+Le certificat doit couvrir `immo.votre-nom.synology.me`. Sélectionnez le certificat
+`votre-nom.synology.me` s'il existe et regardez son *Autre nom de l'objet* : s'il contient
+`immo.votre-nom.synology.me` ou `*.votre-nom.synology.me`, passez à 6.2.
+
+Sinon : *Ajouter*, puis *Ajouter un nouveau certificat* (ou *Remplacer un certificat existant*
+et choisissez celui de `votre-nom.synology.me`) › *Obtenir un certificat auprès de Let's Encrypt* :
 
 | Champ | Valeur |
 |---|---|
 | Nom de domaine | `votre-nom.synology.me` |
 | E-mail | votre adresse personnelle (avis d'expiration) |
-| Autre nom de l'objet | laisser vide |
+| Autre nom de l'objet | `immo.votre-nom.synology.me` |
+
+Pour chaque nouveau site hébergé, on ajoutera son sous-domaine dans *Autre nom de l'objet*,
+séparé par un point-virgule.
 
 **Attendu :** le certificat apparaît dans la liste avec une date d'expiration à 3 mois ; DSM le
 renouvelle seul. En cas d'erreur, Let's Encrypt n'a pas pu joindre le NAS sur le port 80 depuis
@@ -131,7 +137,7 @@ Onglet **Général** :
 |---|---|
 | Nom de la règle | `recherches-immo` |
 | Source › Protocole | HTTPS |
-| Source › Nom d'hôte | `votre-nom.synology.me` |
+| Source › Nom d'hôte | `immo.votre-nom.synology.me` |
 | Source › Port | `443` |
 | Source › Activer HSTS | coché |
 | Destination › Protocole | HTTP |
@@ -153,7 +159,7 @@ qui s'en sert pour bloquer les tentatives de connexion répétées.
 ### 6.3 Associer le certificat
 
 *Panneau de configuration › Sécurité › Certificat › bouton Paramètres*. Sur la ligne du service
-`votre-nom.synology.me` (votre proxy inversé), choisissez le certificat
+`immo.votre-nom.synology.me` (votre proxy inversé), choisissez le certificat
 `votre-nom.synology.me`, puis *OK*.
 
 ### 6.4 Protection
@@ -165,12 +171,19 @@ qui s'en sert pour bloquer les tentatives de connexion répétées.
 
 L'application verrouille déjà un compte pendant 15 minutes après 5 échecs de connexion.
 
-### 6.5 Vérifier
+### 6.5 Domaine racine
 
-1. Dans `.env`, vérifiez `PUBLIC_URL=https://votre-nom.synology.me` et
+Tant que le portail n'existe pas, ouvrez aussi `https://votre-nom.synology.me` depuis la 4G : la page de
+connexion de DSM ne doit **pas** s'afficher. Si une règle de proxy inversé existe déjà pour le
+domaine racine (installation précédente), laissez-la en place : elle sera remplacée par celle du
+portail.
+
+### 6.6 Vérifier
+
+1. Dans `.env`, vérifiez `PUBLIC_URL=https://immo.votre-nom.synology.me` et
    `COOKIE_SECURE=true`. Si vous les modifiez, appliquez avec
    `sudo docker compose up -d` depuis le dossier du projet.
-2. Depuis un téléphone **en 4G** (Wi-Fi coupé), ouvrez `https://votre-nom.synology.me` :
+2. Depuis un téléphone **en 4G** (Wi-Fi coupé), ouvrez `https://immo.votre-nom.synology.me` :
    cadenas valide et page de connexion de l'application.
 3. En SSH, lancez le script de vérification (ci-dessous) : la section « Accès public » doit être
    au vert.

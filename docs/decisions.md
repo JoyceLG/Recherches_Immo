@@ -19,6 +19,7 @@ Pour l'architecture en place, voir [architecture.md](architecture.md).
 | Rapports | E-mail HTML à fréquence configurable (quotidienne, hebdomadaire ou mensuelle, jour et heure au choix), archivé sur le site |
 | Données de marché | Annonces collectées, DVF (prix de vente réels), Géorisques, DPE ADEME, PLU (Géoportail de l'urbanisme) |
 | Accès | Internet via le reverse proxy DSM en HTTPS. Login + 2FA TOTP obligatoire |
+| Nom d'hôte | Sous-domaine `immo.` du DDNS Synology. Le domaine racine est réservé à un futur portail qui regroupera les sites hébergés sur le NAS |
 | Stack | API FastAPI + SPA Vue 3/Vite, PostgreSQL + PostGIS, GitHub Actions publiant sur GHCR |
 | Filtres | Classiques (prix, surfaces, pièces, chambres, zone), terrain (surface, constructible, viabilisé, zone PLU), énergie et état (DPE/GES, travaux, année), équipements (garage, piscine, plain-pied, sous-sol, chauffage, assainissement), mots-clés à inclure ou exclure, exclusion des zones à risque |
 | Suivi des biens | Pipeline de statuts : Nouveau → À consulter → Favori → Contacté → Visité → Offre / Écarté. Notes par membre du foyer |

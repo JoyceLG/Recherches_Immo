@@ -46,8 +46,8 @@ Relancez-le après chaque étape importante (reverse proxy, alertes créées, le
 | 2.5 | *Utilisateurs* › ajouter un membre ; se connecter avec lui (navigation privée) | 2FA imposée ; le menu *Utilisateurs* est absent pour un membre |
 | 2.6 | *Mon compte* › changer de mot de passe | L'autre session ouverte (autre navigateur) est déconnectée |
 | 2.7 | En admin : réinitialiser la 2FA du membre | Le membre doit la reconfigurer à sa prochaine connexion |
-| 2.8 | Depuis un téléphone en 4G : ouvrir `https://votre-nom.synology.me` | Cadenas valide, page de connexion |
-| 2.9 | Ouvrir `https://votre-nom.synology.me/api/docs` | Page « Not Found » (documentation désactivée) |
+| 2.8 | Depuis un téléphone en 4G : ouvrir `https://immo.votre-nom.synology.me` | Cadenas valide, page de connexion |
+| 2.9 | Ouvrir `https://immo.votre-nom.synology.me/api/docs` | Page « Not Found » (documentation désactivée) |
 
 ## 3. Boîte mail et alertes des portails
 
