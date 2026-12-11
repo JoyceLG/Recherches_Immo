@@ -1,0 +1,74 @@
+# Cadrage et décisions
+
+Ce document résume l'avant-projet : les décisions prises avec l'utilisateur et leurs raisons.
+Pour l'architecture en place, voir [architecture.md](architecture.md).
+
+## Décisions validées
+
+| Sujet | Décision |
+|---|---|
+| Transaction | Achat uniquement |
+| Types de biens | Maisons et terrains |
+| Zone | Configurable pour chaque recherche : liste de communes, rayon autour d'un point, ou départements. Département principal : Maine-et-Loire (49) |
+| Utilisateurs | Foyer de 2 à 5 comptes. Suivi et notes partagés |
+| Collecte | Mix : alertes e-mail des portails lues en IMAP, plus un scraping léger des sites tolérants. Les grands portails interdisent le scraping et sont protégés par des anti-bots |
+| Sources | Grands portails, via leurs alertes e-mail. Agences locales, constructeurs et lotisseurs pour les terrains, via scraping |
+| Fréquence | Configurable pour chaque recherche et chaque source |
+| Doublons | Un même bien publié sur plusieurs sites forme un seul « bien », avec l'historique de ses prix |
+| Notifications | E-mail (SMTP) et Telegram : nouveau bien, baisse de prix au-delà d'un seuil |
+| Rapports | E-mail HTML à fréquence configurable (quotidienne, hebdomadaire ou mensuelle, jour et heure au choix), archivé sur le site |
+| Données de marché | Annonces collectées, DVF (prix de vente réels), Géorisques, DPE ADEME, PLU (Géoportail de l'urbanisme) |
+| Accès | Internet via le reverse proxy DSM en HTTPS. Login + 2FA TOTP obligatoire |
+| Stack | API FastAPI + SPA Vue 3/Vite, PostgreSQL + PostGIS, GitHub Actions publiant sur GHCR |
+| Filtres | Classiques (prix, surfaces, pièces, chambres, zone), terrain (surface, constructible, viabilisé, zone PLU), énergie et état (DPE/GES, travaux, année), équipements (garage, piscine, plain-pied, sous-sol, chauffage, assainissement), mots-clés à inclure ou exclure, exclusion des zones à risque |
+| Suivi des biens | Pipeline de statuts : Nouveau → À consulter → Favori → Contacté → Visité → Offre / Écarté. Notes par membre du foyer |
+| LLM | Module optionnel, désactivé par défaut. Extraction et résumé si une clé d'API est fournie |
+| Livraison | Trois lots, chacun validé par une recette sur le NAS |
+
+## Matériel et hébergement
+
+- **NAS** : Synology **DS224+**, Celeron J4125 (4 cœurs, x86_64), **2 Go de RAM**.
+- **Le NAS reste la cible**, plutôt qu'un PC. Le service doit tourner en continu pour les
+  collectes planifiées et les alertes. Docker garantit que la même image tourne aussi sur un PC.
+- **Budget mémoire** : environ 0,5 Go pour l'application et 0,6 à 0,8 Go pour DSM, ce qui
+  tient dans 2 Go. Ni MailPlus ni navigateur headless en V1, car ce sont eux qui feraient
+  déborder.
+- **Boîte mail des alertes** : boîte externe dédiée en V1, créée par l'utilisateur et lue en
+  IMAP avec un mot de passe d'application. Le passage à MailPlus sur le NAS est prévu en V2,
+  idéalement avec 6 Go de RAM. Il suffira de changer les paramètres IMAP.
+
+## Feuille de route
+
+### Lot 1 — Socle (terminé, PR JoyceLG/Recherches_Immo#1)
+Docker et compose, base et migrations, authentification avec 2FA, comptes, sources, recherches,
+connecteurs e-mail (Leboncoin, SeLoger, parser générique) et HTML d'agence, worker et journal
+des jobs, sauvegardes, CI, documentation et procédure de recette.
+
+### Lot 2 — Biens et alertes
+- Géocodage via la BAN / Géoplateforme.
+- Dédoublonnage des annonces en « biens » (prix, surfaces, commune, similarité du texte,
+  empreinte de la première photo) et historique des prix par bien.
+- Parsers des autres portails, agences du 49, constructeurs et lotisseurs.
+- Matching des biens avec les critères de chaque recherche, y compris le rayon via PostGIS.
+- Notifications e-mail et Telegram : nouveau bien et baisse de prix au-delà de X %, envoyées
+  immédiatement ou en résumé.
+- Pages Résultats (liste, carte, onglets Nouveaux / À consulter / Favoris, vue pipeline),
+  Fiche bien (photos, historique des prix, sources) et notes partagées.
+
+### Lot 3 — Marché et rapports
+- Import géo-DVF du 49.
+- Enrichissements : Géorisques, DPE ADEME, PLU pour les terrains, avec mise en cache.
+- Métriques et tableau de bord : €/m² médian des annonces comparé au DVF, volumes, délais,
+  baisses.
+- Score de pertinence d'un bien : prix comparé au marché et critères remplis.
+- Rapport HTML à fréquence configurable.
+- Module LLM optionnel.
+
+### V2
+MailPlus sur le NAS, worker « lourd » avec navigateur headless (sur le NAS avec plus de RAM,
+ou sur le PC), sources notaires et enchères, fusion et séparation manuelles des doublons.
+
+## Informations à fournir par l'utilisateur
+Nom de domaine ou DDNS, identifiants IMAP de la boîte dédiée, serveur SMTP d'envoi, token du
+bot Telegram et `chat_id` du foyer, communes et rayons des premières recherches, vrais e-mails
+d'alerte (`.eml`) pour ajuster les parsers.
