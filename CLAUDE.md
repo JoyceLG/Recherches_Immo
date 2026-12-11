@@ -50,7 +50,10 @@ rapports et métriques de marché.
 - Migrations : `uv run alembic revision --autogenerate -m "..."`, puis `uv run alembic check`
   (doit répondre « No new upgrade operations detected »).
 - Frontend : `cd frontend && npm ci && npm test && npm run typecheck && npm run build`.
-- CLI : `uv run recherches-immo migrate | seed | create-admin | check-imap | wait-schema`.
+- CLI : `uv run recherches-immo migrate | seed | create-admin | check-imap | wait-schema |
+  reread-emails --source <code>` (relire les e-mails d'une source après une correction de
+  parser ; sur le NAS : `sudo docker exec recherches-immo-worker-1 recherches-immo
+  reread-emails --source email_seloger`).
 
 ## Pièges connus
 - **Le dépôt Git est au format SHA-256.** Il faut Git ≥ 2.45. `actions/checkout` ne le gère
@@ -62,6 +65,8 @@ rapports et métriques de marché.
 - Les e-mails SeLoger n'ont que des liens de suivi opaques (`click.by.seloger.com`) : le parser
   résout le lien « Voir l'annonce » (`connectors/email_alerts/links.py`) en lisant l'en-tête
   `Location`, sans suivre la redirection. Ne jamais requêter seloger.com (anti-bot, 403).
+- Parsers à liens de suivi : tester aussi un e-mail à **une seule** annonce (la carte ne doit
+  pas englober l'en-tête et le pied de page de l'e-mail, cf. `_tracked_block`).
 - Avant de valider un scraper, vérifier que la page 2 diffère de la page 1 : beaucoup de sites
   d'agence paginent en JavaScript (alors `max_pages: 1`, tri par date).
 - email-validator refuse les domaines `.test` : les tests utilisent `@foyer.fr`.

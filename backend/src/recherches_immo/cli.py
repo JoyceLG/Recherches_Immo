@@ -132,6 +132,37 @@ def cmd_check_imap(_args: argparse.Namespace) -> None:
         print("Expéditeurs non rattachés à une source : " + ", ".join(unknown[:10]))
 
 
+def cmd_reread_emails(args: argparse.Namespace) -> None:
+    """Relit les e-mails d'une source (après une correction de parser) : ils sont oubliés du
+    journal et une collecte est demandée au worker. Les annonces déjà connues sont mises à
+    jour sur place (même identifiant), sans doublon. Seuls les e-mails encore dans la fenêtre
+    IMAP_LOOKBACK_DAYS sont concernés."""
+    from sqlalchemy import delete
+
+    from recherches_immo.domain.enums import SourceKind
+    from recherches_immo.domain.models import JobRequest, ProcessedEmail, Source
+    from recherches_immo.services.collect import JOB_COLLECT
+
+    with session_scope() as session:
+        source = session.scalar(select(Source).where(Source.code == args.source))
+        if source is None or source.kind != SourceKind.EMAIL_ALERT:
+            codes = session.scalars(
+                select(Source.code).where(Source.kind == SourceKind.EMAIL_ALERT)
+            ).all()
+            raise SystemExit(
+                f"Source e-mail inconnue : {args.source}. Sources : {', '.join(sorted(codes))}"
+            )
+        result = session.execute(
+            delete(ProcessedEmail).where(ProcessedEmail.source_id == source.id)
+        )
+        session.add(JobRequest(job=JOB_COLLECT, source_id=source.id))
+        count = getattr(result, "rowcount", 0) or 0
+        print(
+            f"{count} e-mail(s) de « {source.name} » seront relus : collecte demandée, "
+            "elle démarre dans la minute (voir le Journal)."
+        )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="recherches-immo")
     sub = parser.add_subparsers(required=True)
@@ -143,6 +174,11 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser(
         "check-imap", help="Tester l'accès à la boîte des alertes (lecture seule)"
     ).set_defaults(func=cmd_check_imap)
+    r = sub.add_parser(
+        "reread-emails", help="Relire les e-mails d'une source (après correction d'un parser)"
+    )
+    r.add_argument("--source", required=True, help="code de la source, ex. email_seloger")
+    r.set_defaults(func=cmd_reread_emails)
     p = sub.add_parser("create-admin", help="Créer ou réinitialiser un administrateur")
     p.add_argument("--email", required=True)
     p.add_argument("--name", default="Admin")

@@ -208,3 +208,32 @@ def test_connector_records_resolution_error(seloger_html: str) -> None:
     result = connector.collect(CollectContext(settings=get_settings(), source_code="seloger"))
     assert result.listings == []
     assert result.messages[0].error and "LinkResolutionError" in result.messages[0].error
+
+
+def test_single_listing_email(seloger_html: str) -> None:
+    """E-mail « 1 annonce pour vous » : la carte ne doit pas englober l'en-tête et le pied de
+    page de l'e-mail (titre « un mail par jour… », description avec l'adresse du destinataire)."""
+    from selectolax.lexbor import LexborHTMLParser
+
+    tree = LexborHTMLParser(seloger_html)
+    cards = [
+        t
+        for t in tree.css("table.container-90")
+        if len([a for a in t.css("a") if "Voir l" in a.text()]) == 1
+    ]
+    assert len(cards) == 5
+    for card in cards[1:]:
+        card.decompose()
+    single = tree.html or ""
+
+    listings = PARSERS["seloger"](resolve_link=FakeResolver()).parse(single)
+    assert len(listings) == 1
+    maison = listings[0]
+    assert maison.title == "Maison 2024"
+    assert (maison.price, maison.living_area, maison.land_area) == (532800, 134, 534)
+    assert (maison.city, maison.postal_code) == ("Sainte-Gemmes-sur-Loire", "49130")
+    assert maison.photos
+    assert maison.description is not None
+    assert "Trop de mails" not in maison.description
+    assert "destinataire@foyer.fr" not in maison.description
+    assert len(maison.description) < 300

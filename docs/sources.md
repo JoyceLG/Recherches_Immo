@@ -52,6 +52,16 @@ Un e-mail non reconnu ou en erreur (lien de suivi injoignable, parser à corrige
 chaque collecte tant qu'il a moins de `IMAP_LOOKBACK_DAYS` jours : une correction de parser
 s'applique donc aux e-mails déjà reçus.
 
+Pour relire des e-mails **déjà traités** (annonces extraites mais mal lues), en SSH sur le NAS :
+
+```bash
+sudo docker exec recherches-immo-worker-1 recherches-immo reread-emails --source email_seloger
+```
+
+Les e-mails de la source encore dans la fenêtre de lecture sont relus à la collecte suivante,
+lancée dans la minute. Les annonces existantes sont corrigées sur place, sans doublon. Les codes
+des sources e-mail sont `email_leboncoin`, `email_seloger`, `email_bienici`, etc.
+
 ## Agences et lotisseurs du Maine-et-Loire (à configurer)
 
 Réseaux à couvrir en priorité, avec la page de résultats filtrée sur « vente, maison/terrain,

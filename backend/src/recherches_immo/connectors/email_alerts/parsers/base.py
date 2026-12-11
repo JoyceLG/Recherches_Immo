@@ -27,6 +27,8 @@ _URL_IN_TEXT_RE = re.compile(r"https?://[^\s<>\"')\]]+")
 _CSS_URL_RE = re.compile(r"url\(\s*['\"]?(https?://[^'\")\s]+)")
 _CP_ONLY_RE = re.compile(r"^\(?\d{5}\)?$")
 _CP_END_RE = re.compile(r"\(\d{5}\)$")
+# Un prix (et non un prix au m²) : « 340 000 € ».
+_PRICE_IN_CARD_RE = re.compile(r"\d[\d ]{2,}\s*€(?!\s*/)")
 
 # Résout un lien de suivi : retourne l'URL de destination, ou None si elle est inconnue.
 LinkResolver = Callable[[str], str | None]
@@ -229,12 +231,24 @@ def _fallback_id(url: str) -> tuple[str, str]:
 
 
 def _tracked_block(anchor: Node, parser: AlertParser) -> Node:
-    """Plus grand ancêtre du lien qui ne contient qu'un seul lien « Voir l'annonce »."""
+    """Carte de l'annonce : plus grand ancêtre du lien qui ne contient qu'un seul lien
+    « Voir l'annonce »… sans déborder sur le reste de l'e-mail.
+
+    Dans un e-mail à une seule annonce, la règle du lien unique remonterait jusqu'à l'e-mail
+    entier (en-tête « Trop de mails ? », pied de page). On s'arrête donc aussi dès qu'un
+    ancêtre devient nettement plus long que le premier bloc contenant le prix.
+    """
     block = anchor
+    card_len: int | None = None
     node = anchor.parent
     while node is not None and node.tag not in ("body", "html"):
         count = sum(1 for a in node.css("a[href]") if parser._is_tracked_listing_link(a))
         if count > 1:
+            break
+        length = len(nz.clean_text(node.text(separator=" ")))
+        if card_len is None and _PRICE_IN_CARD_RE.search(nz.clean_text(node.text(separator=" "))):
+            card_len = length
+        if card_len is not None and length > max(2 * card_len, card_len + 300):
             break
         block = node
         node = node.parent

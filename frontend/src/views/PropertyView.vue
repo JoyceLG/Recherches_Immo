@@ -12,6 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { api, ApiError } from '@/api/client'
 import type { PropertyDetail, PropertyNote, PropertyStatus } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
+import { lastResultsQuery } from '@/utils/resultsMemory'
 import {
   formatArea,
   formatDate,
@@ -28,6 +29,8 @@ import {
 } from '@/utils/property'
 
 const props = defineProps<{ id: string }>()
+// Retour aux résultats avec la recherche et l'onglet choisis avant d'ouvrir la fiche.
+const backTo = { path: '/resultats', query: lastResultsQuery() }
 const auth = useAuthStore()
 const toast = useToast()
 const confirm = useConfirm()
@@ -128,7 +131,7 @@ watch(() => props.id, load, { immediate: true })
 
 <template>
   <div class="page">
-    <RouterLink to="/resultats" class="back"><i class="pi pi-arrow-left" /> Résultats</RouterLink>
+    <RouterLink :to="backTo" class="back"><i class="pi pi-arrow-left" /> Résultats</RouterLink>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <div v-else-if="!p" class="center"><ProgressSpinner /></div>
 

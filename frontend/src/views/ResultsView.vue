@@ -23,6 +23,7 @@ import PropertyCard from '@/components/PropertyCard.vue'
 import PropertyMap from '@/components/PropertyMap.vue'
 import { PROPERTY_TYPE_LABELS } from '@/utils/format'
 import { STATUS_ORDER, STATUSES } from '@/utils/property'
+import { initialResultsQuery, rememberResultsQuery } from '@/utils/resultsMemory'
 
 type View = 'nouveaux' | 'a_consulter' | 'favoris' | 'tous' | 'ecartes' | 'pipeline' | 'carte'
 
@@ -43,12 +44,14 @@ const VIEW_STATUS: Record<View, string | undefined> = {
   carte: ACTIVE_STATUSES,
 }
 
+// Sans paramètres dans l'URL (menu, lien « Résultats » de la fiche) : on reprend la dernière vue.
+const initial = initialResultsQuery(route.query)
 const searches = ref<Search[]>([])
-const searchId = ref<number | null>(route.query.recherche ? Number(route.query.recherche) : null)
-const view = ref<View>((route.query.vue as View) || 'nouveaux')
-const sort = ref<string>((route.query.tri as string) || 'recent')
-const q = ref<string>((route.query.q as string) || '')
-const propertyType = ref<PropertyType | null>((route.query.type as PropertyType) || null)
+const searchId = ref<number | null>(initial.recherche ? Number(initial.recherche) : null)
+const view = ref<View>((initial.vue as View) || 'nouveaux')
+const sort = ref<string>(initial.tri || 'recent')
+const q = ref<string>(initial.q || '')
+const propertyType = ref<PropertyType | null>((initial.type as PropertyType) || null)
 const first = ref(0)
 
 const items = ref<PropertySummary[]>([])
@@ -147,6 +150,7 @@ function syncUrl() {
   if (sort.value !== 'recent') query.tri = sort.value
   if (q.value) query.q = q.value
   if (propertyType.value) query.type = propertyType.value
+  rememberResultsQuery(query)
   void router.replace({ query })
 }
 
@@ -160,8 +164,22 @@ watch([searchId, view, sort, q, propertyType], () => {
   }, 250)
 })
 
+// Clic sur « Résultats » dans le menu alors qu'on y est déjà : on remet la vue dans l'URL.
+watch(
+  () => route.query,
+  (query) => {
+    if (!Object.keys(query).length) syncUrl()
+  },
+)
+
 onMounted(async () => {
+  syncUrl()
   searches.value = await api.get<Search[]>('/searches')
+  // Recherche supprimée entre-temps : retour à « Tous les biens ».
+  if (searchId.value !== null && !searches.value.some((s) => s.id === searchId.value)) {
+    searchId.value = null
+    return
+  }
   await load()
 })
 </script>
