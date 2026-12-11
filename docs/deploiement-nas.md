@@ -6,9 +6,13 @@ DSM. Les conteneurs n'écoutent que sur le NAS lui-même (`127.0.0.1`).
 ## 1. Prérequis
 
 - **Container Manager** installé (Centre de paquets).
-- Un nom de domaine qui pointe vers votre box : DDNS Synology (`xxx.synology.me`, dans
-  *Panneau de configuration › Accès externe › DDNS*) ou votre propre domaine.
-- Sur la box : ports **443** (et **80**, pour Let's Encrypt) redirigés vers le NAS.
+- Le nom de domaine **`votre-nom.synology.me`** (DDNS Synology, dans *Panneau de
+  configuration › Accès externe › DDNS*), qui pointe vers l'adresse publique de votre box.
+- Sur la **box** (exemple de la Livebox d'Orange : http://192.168.1.1, *Paramètres avancés ›
+  Réseau* ; les autres box ont des réglages équivalents) :
+  - onglet *DHCP* : une **adresse IP fixe** pour le NAS (bail statique) ;
+  - onglet *NAT/PAT* : ports **80** et **443** (TCP) redirigés vers cette adresse, port
+    externe = port interne. Le port 80 sert à Let's Encrypt pour délivrer le certificat.
 - **Boîte mail dédiée aux alertes** (Gmail, OVH, Orange…), avec IMAP actif. Pour Gmail :
   activer la validation en deux étapes, puis créer un *mot de passe d'application*, à mettre
   dans `IMAP_PASSWORD`.
@@ -22,7 +26,7 @@ DSM. Les conteneurs n'écoutent que sur le NAS lui-même (`127.0.0.1`).
    `.env` et complétez-le :
    - `POSTGRES_PASSWORD` et `SECRET_KEY` : deux longues valeurs aléatoires, par exemple
      `openssl rand -hex 32` ;
-   - `PUBLIC_URL` : `https://immo.votre-domaine.fr` ;
+   - `PUBLIC_URL` : `https://votre-nom.synology.me` ;
    - `IMAP_*` : la boîte dédiée.
 3. Créez le sous-dossier `backups`. Le conteneur écrit avec l'utilisateur d'UID 1000 : en SSH,
    lancez `sudo chown 1000:1000 /volume1/docker/recherches-immo/backups`. Sans SSH : dans
@@ -78,19 +82,94 @@ Les autres membres du foyer se créent ensuite depuis la page **Utilisateurs**.
 
 ## 6. Publier le site en HTTPS
 
-1. **Certificat** : *Panneau de configuration › Sécurité › Certificat › Ajouter › Let's
-   Encrypt*, pour `immo.votre-domaine.fr`.
-2. **Reverse proxy** : *Panneau de configuration › Portail de connexion › Avancé › Proxy
-   inversé › Créer*.
-   - Source : HTTPS, nom d'hôte `immo.votre-domaine.fr`, port 443, HSTS activé.
-   - Destination : HTTP, `localhost`, port `8000` (ou `WEB_PORT`).
-   - *En-tête personnalisé* : ajoutez `X-Forwarded-For` = `$proxy_add_x_forwarded_for`,
-     `X-Forwarded-Proto` = `$scheme` et `X-Real-IP` = `$remote_addr`.
-3. Associez le certificat à cette entrée (*Certificat › Paramètres*).
-4. **Protection** : activez *Sécurité › Protection › Blocage automatique* et le pare-feu. N'ouvrez
-   pas l'interface DSM (5000/5001) sur Internet.
+Le site sera accessible à **`https://votre-nom.synology.me`**. On utilise directement le nom
+DDNS, sans sous-domaine : c'est le plus simple et un seul certificat suffit. Le port 443 de ce
+nom est alors entièrement dédié à l'application ; DSM reste accessible en local sur le port 5001.
+
+Avant de commencer, vérifiez que :
+
+- *Panneau de configuration › Accès externe › DDNS* affiche `votre-nom.synology.me` avec
+  l'état **Normal** ;
+- la box redirige les ports **80** et **443** vers le NAS (étape 1) ;
+- le conteneur `web` tourne (étape 4) : `curl http://127.0.0.1:8000/api/health` en SSH répond
+  `{"status":"ok",…}`.
+
+### 6.1 Certificat Let's Encrypt
+
+*Panneau de configuration › Sécurité › Certificat*.
+
+- Si la liste contient déjà un certificat pour `votre-nom.synology.me` (DSM en propose un à
+  la création du DDNS), passez à 6.2.
+- Sinon : *Ajouter › Ajouter un nouveau certificat › Suivant › Obtenir un certificat auprès de
+  Let's Encrypt › Suivant*, puis :
+
+| Champ | Valeur |
+|---|---|
+| Nom de domaine | `votre-nom.synology.me` |
+| E-mail | votre adresse personnelle (avis d'expiration) |
+| Autre nom de l'objet | laisser vide |
+
+**Attendu :** le certificat apparaît dans la liste avec une date d'expiration à 3 mois ; DSM le
+renouvelle seul. En cas d'erreur, Let's Encrypt n'a pas pu joindre le NAS sur le port 80 depuis
+Internet : revoyez la redirection de ports de la box.
+
+### 6.2 Proxy inversé
+
+*Panneau de configuration › Portail de connexion › onglet Avancé › Proxy inversé › Créer*.
+
+Onglet **Général** :
+
+| Champ | Valeur |
+|---|---|
+| Nom de la règle | `recherches-immo` |
+| Source › Protocole | HTTPS |
+| Source › Nom d'hôte | `votre-nom.synology.me` |
+| Source › Port | `443` |
+| Source › Activer HSTS | coché |
+| Destination › Protocole | HTTP |
+| Destination › Nom d'hôte | `localhost` |
+| Destination › Port | `8000` (ou la valeur de `WEB_PORT`) |
+
+Onglet **En-tête personnalisé** : cliquez trois fois sur *Créer* (pas sur *WebSocket*) et
+saisissez :
+
+| Nom de l'en-tête | Valeur |
+|---|---|
+| `X-Forwarded-For` | `$proxy_add_x_forwarded_for` |
+| `X-Forwarded-Proto` | `$scheme` |
+| `X-Real-IP` | `$remote_addr` |
+
+Puis *Enregistrer*. Ces en-têtes transmettent la vraie adresse IP du visiteur à l'application,
+qui s'en sert pour bloquer les tentatives de connexion répétées.
+
+### 6.3 Associer le certificat
+
+*Panneau de configuration › Sécurité › Certificat › bouton Paramètres*. Sur la ligne du service
+`votre-nom.synology.me` (votre proxy inversé), choisissez le certificat
+`votre-nom.synology.me`, puis *OK*.
+
+### 6.4 Protection
+
+- *Panneau de configuration › Sécurité › Protection* : cochez **Activer le blocage
+  automatique**.
+- Sur la box, ne redirigez **jamais** les ports 5000 et 5001 : l'interface DSM ne doit pas
+  être accessible depuis Internet.
 
 L'application verrouille déjà un compte pendant 15 minutes après 5 échecs de connexion.
+
+### 6.5 Vérifier
+
+1. Dans `.env`, vérifiez `PUBLIC_URL=https://votre-nom.synology.me` et
+   `COOKIE_SECURE=true`. Si vous les modifiez, appliquez avec
+   `sudo docker compose up -d` depuis le dossier du projet.
+2. Depuis un téléphone **en 4G** (Wi-Fi coupé), ouvrez `https://votre-nom.synology.me` :
+   cadenas valide et page de connexion de l'application.
+3. En SSH, lancez le script de vérification (ci-dessous) : la section « Accès public » doit être
+   au vert.
+
+> Depuis le réseau de la maison, le test peut échouer alors que tout fonctionne : beaucoup de box
+> gèrent mal l'accès à leur propre adresse publique, et un VPN actif sur le PC fausse aussi le
+> résultat. Testez toujours depuis la 4G.
 
 ## Vérifier l'installation
 

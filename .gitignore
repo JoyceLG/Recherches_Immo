@@ -226,3 +226,6 @@ __marimo__/
 node_modules/
 frontend/dist/
 *.dump
+
+# Notes personnelles non versionnées (domaine, réglages du NAS)
+*.local.md
