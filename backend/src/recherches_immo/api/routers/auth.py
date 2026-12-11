@@ -4,8 +4,9 @@ La configuration de la 2FA est obligatoire au premier accès.
 """
 
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 
 from recherches_immo.api.deps import CurrentUser, DbSession, PartialUser
@@ -22,15 +23,17 @@ from recherches_immo.core.security import (
     verify_password,
     verify_totp,
 )
-from recherches_immo.domain.models import User
+from recherches_immo.domain.models import TrustedDevice, User
 from recherches_immo.schemas.user import (
     AuthState,
+    DeviceOut,
     LoginIn,
     PasswordChangeIn,
     TotpCodeIn,
     TotpSetupOut,
     UserOut,
 )
+from recherches_immo.services import devices
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -51,6 +54,21 @@ def _set_session(response: Response, user: User, stage: SessionStage) -> None:
     )
 
 
+DeviceCookie = Annotated[str | None, Cookie(alias=devices.DEVICE_COOKIE)]
+
+
+def _set_device_cookie(response: Response, token: str, days: int) -> None:
+    response.set_cookie(
+        devices.DEVICE_COOKIE,
+        token,
+        httponly=True,
+        secure=get_settings().cookie_secure,
+        samesite="strict",
+        path="/api/auth",
+        max_age=days * 86400,
+    )
+
+
 def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
@@ -63,7 +81,13 @@ def _full_login(response: Response, db: DbSession, user: User) -> AuthState:
 
 
 @router.post("/login", response_model=AuthState)
-def login(body: LoginIn, request: Request, response: Response, db: DbSession) -> AuthState:
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    ri_device: DeviceCookie = None,
+) -> AuthState:
     email = body.email.lower()
     keys = (f"ip:{_client_ip(request)}", f"user:{email}")
     if login_throttle.is_locked(*keys):
@@ -75,8 +99,16 @@ def login(body: LoginIn, request: Request, response: Response, db: DbSession) ->
     login_throttle.reset(*keys)
 
     if user.totp_enabled:
+        device = devices.find_device(db, user, ri_device)
+        if devices.is_trusted(db, device):
+            assert device is not None
+            device.last_used_at = datetime.now(UTC)
+            return _full_login(response, db, user)
         _set_session(response, user, SessionStage.TOTP_PENDING)
-        return AuthState(stage=SessionStage.TOTP_PENDING)
+        return AuthState(
+            stage=SessionStage.TOTP_PENDING,
+            trusted_device_days=devices.trusted_device_days(db),
+        )
     if get_settings().require_totp:
         _set_session(response, user, SessionStage.TOTP_ENROLL)
         return AuthState(stage=SessionStage.TOTP_ENROLL)
@@ -85,7 +117,12 @@ def login(body: LoginIn, request: Request, response: Response, db: DbSession) ->
 
 @router.post("/totp/verify", response_model=AuthState)
 def totp_verify(
-    body: TotpCodeIn, response: Response, db: DbSession, partial: PartialUser
+    body: TotpCodeIn,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    partial: PartialUser,
+    ri_device: DeviceCookie = None,
 ) -> AuthState:
     user, stage = partial
     if stage != SessionStage.TOTP_PENDING or not user.totp_secret:
@@ -97,6 +134,14 @@ def totp_verify(
         login_throttle.record_failure(key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code invalide.")
     login_throttle.reset(key)
+    existing = devices.find_device(db, user, ri_device)
+    days = devices.trusted_device_days(db)
+    if body.trust_device and days > 0:
+        _, token = devices.trust_device(db, user, existing, request.headers.get("user-agent"))
+        if token:
+            _set_device_cookie(response, token, days)
+    elif existing is not None:
+        db.delete(existing)  # l'utilisateur ne fait plus confiance à cet appareil
     return _full_login(response, db, user)
 
 
@@ -136,6 +181,41 @@ def logout(response: Response) -> None:
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> User:
     return user
+
+
+@router.get("/devices", response_model=list[DeviceOut])
+def list_devices(
+    db: DbSession, user: CurrentUser, ri_device: DeviceCookie = None
+) -> list[DeviceOut]:
+    current = devices.find_device(db, user, ri_device)
+    rows = db.scalars(
+        select(TrustedDevice)
+        .where(
+            TrustedDevice.user_id == user.id,
+            TrustedDevice.token_version == user.token_version,
+        )
+        .order_by(TrustedDevice.last_used_at.desc())
+    )
+    return [
+        DeviceOut(
+            id=d.id,
+            label=d.label,
+            created_at=d.created_at,
+            last_used_at=d.last_used_at,
+            expires_at=devices.expires_at(db, d),
+            current=current is not None and current.id == d.id,
+        )
+        for d in rows
+    ]
+
+
+@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_device(device_id: int, db: DbSession, user: CurrentUser) -> None:
+    device = db.get(TrustedDevice, device_id)
+    if device is None or device.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Appareil introuvable.")
+    db.delete(device)
+    db.commit()
 
 
 @router.post("/password", response_model=AuthState)

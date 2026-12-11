@@ -9,11 +9,13 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from recherches_immo import __version__
 from recherches_immo.api.routers import (
+    admin_settings,
     auth,
     geo,
     health,
     jobs,
     listings,
+    properties,
     searches,
     sources,
     users,
@@ -66,7 +68,18 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json" if settings.is_dev else None,
     )
     app.add_middleware(SecurityMiddleware)
-    for module in (health, auth, users, sources, searches, listings, jobs, geo):
+    for module in (
+        health,
+        auth,
+        users,
+        sources,
+        searches,
+        listings,
+        properties,
+        jobs,
+        geo,
+        admin_settings,
+    ):
         app.include_router(module.router, prefix="/api")
 
     static_dir = Path(settings.static_dir)

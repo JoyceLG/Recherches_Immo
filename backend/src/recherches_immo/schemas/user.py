@@ -39,6 +39,8 @@ class LoginIn(BaseModel):
 
 class TotpCodeIn(BaseModel):
     code: str = Field(min_length=6, max_length=8)
+    # Ne plus demander le code sur cet appareil pendant la durée de confiance.
+    trust_device: bool = False
 
 
 class PasswordChangeIn(BaseModel):
@@ -51,6 +53,21 @@ class AuthState(BaseModel):
 
     stage: str
     user: UserOut | None = None
+    # Durée de confiance proposée à la saisie du code (0 = fonction désactivée).
+    trusted_device_days: int | None = None
+
+
+class DeviceOut(BaseModel):
+    id: int
+    label: str
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    current: bool
+
+
+class SecuritySettings(BaseModel):
+    trusted_device_days: int = Field(ge=0, le=365)
 
 
 class TotpSetupOut(BaseModel):
