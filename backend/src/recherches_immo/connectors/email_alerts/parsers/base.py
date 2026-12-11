@@ -10,6 +10,7 @@ l'annonce. Le parser repère alors chaque annonce par le texte de son lien (« V
 l'annonce ») et demande l'adresse réelle au service de suivi (`resolve_link`).
 """
 
+import hashlib
 import re
 from collections.abc import Callable
 from typing import ClassVar
@@ -122,12 +123,12 @@ class AlertParser:
         for a in links:
             href = a.attributes.get("href") or ""
             target = self.resolve_link(href)
-            found = self.match_url(target) if target else None
-            if found is None:
+            if not target:
+                # Pas de redirection : panne passagère ou lien expiré. L'e-mail sera relu.
                 raise LinkResolutionError(
                     f"Adresse de l'annonce introuvable derrière le lien de suivi {href[:80]}…"
                 )
-            ext_id, url = found
+            ext_id, url = self.match_url(target) or _fallback_id(target)
             if ext_id in results:
                 continue
             block = _tracked_block(a, self)
@@ -218,6 +219,13 @@ def _listing_block(anchor: Node, ext_id: str, parser: AlertParser) -> Node:
         block = node
         node = node.parent
     return block
+
+
+def _fallback_id(url: str) -> tuple[str, str]:
+    """Destination d'un format inconnu (autre site du portail) : l'annonce est gardée, avec
+    un identifiant stable tiré de son adresse sans paramètres de suivi."""
+    clean = url.split("?")[0].split("#")[0].rstrip("/")
+    return "url-" + hashlib.sha256(clean.encode()).hexdigest()[:16], clean
 
 
 def _tracked_block(anchor: Node, parser: AlertParser) -> Node:

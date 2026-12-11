@@ -44,7 +44,9 @@ par le service de suivi `click.by.seloger.com`, sans l'adresse de l'annonce. Le 
 chaque annonce par son lien « Voir l'annonce » et demande au service de suivi l'adresse de
 destination (une requête par annonce, sans suivre la redirection : la page de SeLoger n'est
 jamais chargée). La surface habitable est déduite du prix et du prix au m² affiché ; les offres
-« Terrain+Maison » des constructeurs sont classées en maisons.
+« Terrain+Maison » des constructeurs mènent au site seloger-construire et sont classées en
+maisons. Une destination d'un format inconnu ne bloque pas l'e-mail : l'annonce est gardée avec
+son adresse réelle.
 
 Un e-mail non reconnu ou en erreur (lien de suivi injoignable, parser à corriger) est relu à
 chaque collecte tant qu'il a moins de `IMAP_LOOKBACK_DAYS` jours : une correction de parser

@@ -24,21 +24,29 @@ LISTING_URL = (
     "https://www.seloger.com/annonce/achat/pays-de-la-loire/maine-et-loire-49/{slug}/{id}"
     "?utm_source=crm-b2c&utm_medium=email"
 )
+CONSTRUIRE_URL = "https://www.seloger-construire.com/detail/{id}?utm_source=crm-b2c"
+
+# Destinations réelles des liens « Voir l'annonce » de l'e-mail (relevées le 11/12/2026) :
+# les offres « Terrain+Maison » mènent au site seloger-construire.
+REAL_TARGETS = [
+    LISTING_URL.format(slug="sainte-gemmes-sur-loire-49130", id="2698DYIDB4E8"),
+    CONSTRUIRE_URL.format(id="286326005"),
+    CONSTRUIRE_URL.format(id="286326025"),
+    CONSTRUIRE_URL.format(id="286326033"),
+    LISTING_URL.format(slug="val-d-erdre-auxence-49370", id="2639TIHNZCZY"),
+]
 
 
 class FakeResolver:
-    """Associe chaque lien de suivi à une annonce, dans l'ordre de l'e-mail."""
+    """Associe chaque lien de suivi à une destination, dans l'ordre de l'e-mail."""
 
-    def __init__(self, fail: bool = False) -> None:
+    def __init__(self, targets: list[str | None] | None = None) -> None:
         self.calls: list[str] = []
-        self.fail = fail
+        self.targets = REAL_TARGETS if targets is None else targets
 
     def __call__(self, url: str) -> str | None:
         self.calls.append(url)
-        if self.fail:
-            return None
-        n = len(self.calls)
-        return LISTING_URL.format(slug=f"ville-4900{n}", id=f"2698TEST{n:04d}")
+        return self.targets[(len(self.calls) - 1) % len(self.targets)]
 
 
 @pytest.fixture
@@ -56,6 +64,10 @@ def test_url_formats() -> None:
     )
     old = "https://www.seloger.com/annonces/achat/maison/angers-49/lac-de-maine/212345678.htm"
     assert parser.match_url(old) == ("212345678", old)
+    assert parser.match_url(CONSTRUIRE_URL.format(id="286326005")) == (
+        "286326005",
+        "https://www.seloger-construire.com/detail/286326005",
+    )
     assert parser.match_url("https://www.seloger.com/annonce/achat/") is None
 
 
@@ -66,10 +78,16 @@ def test_tracked_links_are_resolved(seloger_html: str) -> None:
     # Un seul lien résolu par annonce : celui de « Voir l'annonce » (jamais la désinscription).
     assert len(resolver.calls) == 5
     assert all(c.startswith("https://click.by.seloger.com/?qs=TEST") for c in resolver.calls)
-    assert [x.external_id for x in listings] == [f"2698TEST{n:04d}" for n in range(1, 6)]
+    assert [x.external_id for x in listings] == [
+        "2698DYIDB4E8",
+        "286326005",
+        "286326025",
+        "286326033",
+        "2639TIHNZCZY",
+    ]
 
     maison = listings[0]
-    assert maison.url.endswith("/ville-49001/2698TEST0001")  # sans les paramètres de suivi
+    assert maison.url.endswith("/sainte-gemmes-sur-loire-49130/2698DYIDB4E8")  # sans suivi
     assert maison.property_type == PropertyType.MAISON
     assert (maison.price, maison.living_area, maison.land_area) == (532800, 134, 534)
     assert maison.rooms == 5
@@ -78,6 +96,7 @@ def test_tracked_links_are_resolved(seloger_html: str) -> None:
 
     # Offre de constructeur : maison à construire, surface habitable déduite du prix au m².
     offre = listings[1]
+    assert offre.url == "https://www.seloger-construire.com/detail/286326005"
     assert offre.property_type == PropertyType.MAISON
     assert offre.extra["offre"] == "terrain_maison"
     assert offre.title == "Terrain+Maison à La Possonnière 1 chambres"
@@ -95,7 +114,21 @@ def test_unresolved_links_raise(seloger_html: str) -> None:
     with pytest.raises(LinkResolutionError):
         PARSERS["seloger"]().parse(seloger_html)  # aucun résolveur
     with pytest.raises(LinkResolutionError, match="introuvable"):
-        PARSERS["seloger"](resolve_link=FakeResolver(fail=True)).parse(seloger_html)
+        PARSERS["seloger"](resolve_link=FakeResolver([None])).parse(seloger_html)
+
+
+def test_unknown_destination_is_kept(seloger_html: str) -> None:
+    # Un autre site du portail, au format inconnu : l'annonce est gardée avec son adresse.
+    targets: list[str | None] = [
+        "https://www.belles-demeures.example/bien/abc?utm_source=crm",
+        *REAL_TARGETS[1:],
+    ]
+    listings = PARSERS["seloger"](resolve_link=FakeResolver(targets)).parse(seloger_html)
+    assert len(listings) == 5
+    first = listings[0]
+    assert first.url == "https://www.belles-demeures.example/bien/abc"
+    assert first.external_id.startswith("url-") and len(first.external_id) == 20
+    assert first.price == 532800
 
 
 def _transport(calls: list[str]) -> httpx.MockTransport:
@@ -171,7 +204,7 @@ def test_connector_with_resolver(seloger_html: str) -> None:
 def test_connector_records_resolution_error(seloger_html: str) -> None:
     # Un échec de résolution est noté sur l'e-mail, qui sera relu à la collecte suivante.
     connector = _connector(seloger_html)
-    connector.link_resolver = FakeResolver(fail=True)
+    connector.link_resolver = FakeResolver([None])
     result = connector.collect(CollectContext(settings=get_settings(), source_code="seloger"))
     assert result.listings == []
     assert result.messages[0].error and "LinkResolutionError" in result.messages[0].error

@@ -22,8 +22,10 @@ class SelogerParser(AlertParser):
     # Format actuel (identifiant alphanumérique) :
     # https://www.seloger.com/annonce/achat/pays-de-la-loire/maine-et-loire-49/angers-49000/2698DYIDB4E8
     # Ancien format : https://www.seloger.com/annonces/achat/maison/angers-49/lac-de-maine/212345678.htm
+    # Offres « Terrain+Maison » des constructeurs : https://www.seloger-construire.com/detail/286326005
     listing_url_re = re.compile(
-        r"seloger\.com/annonces?/achat/[^\s\"'<>?#]*/([A-Za-z0-9]{6,})(?:\.htm)?(?=[?#\"'<>\s]|$)"
+        r"(?:seloger\.com/annonces?/achat/[^\s\"'<>?#]*/|seloger-construire\.com/detail/)"
+        r"([A-Za-z0-9]{6,})(?:\.htm)?(?=[/?#\"'<>\s]|$)"
     )
     # Les e-mails actuels ne contiennent que des liens de suivi opaques.
     tracking_hosts = ("click.by.seloger.com",)
