@@ -107,21 +107,18 @@ Avant de commencer, vérifiez que :
 
 *Panneau de configuration › Sécurité › Certificat*.
 
-Le certificat doit couvrir `immo.votre-nom.synology.me`. Sélectionnez le certificat
-`votre-nom.synology.me` s'il existe et regardez son *Autre nom de l'objet* : s'il contient
-`immo.votre-nom.synology.me` ou `*.votre-nom.synology.me`, passez à 6.2.
+On crée un certificat **dédié** au site, sans toucher à celui de `votre-nom.synology.me` qui
+peut servir à d'autres services. Chaque futur site aura de même son propre certificat.
 
-Sinon : *Ajouter*, puis *Ajouter un nouveau certificat* (ou *Remplacer un certificat existant*
-et choisissez celui de `votre-nom.synology.me`) › *Obtenir un certificat auprès de Let's Encrypt* :
+*Ajouter › Ajouter un nouveau certificat › Suivant* ; description : `recherches-immo` ;
+choisissez *Obtenir un certificat auprès de Let's Encrypt* et **ne cochez pas** *Définir comme
+certificat par défaut* › *Suivant* :
 
 | Champ | Valeur |
 |---|---|
-| Nom de domaine | `votre-nom.synology.me` |
+| Nom de domaine | `immo.votre-nom.synology.me` |
 | E-mail | votre adresse personnelle (avis d'expiration) |
-| Autre nom de l'objet | `immo.votre-nom.synology.me` |
-
-Pour chaque nouveau site hébergé, on ajoutera son sous-domaine dans *Autre nom de l'objet*,
-séparé par un point-virgule.
+| Autre nom de l'objet | laisser vide |
 
 **Attendu :** le certificat apparaît dans la liste avec une date d'expiration à 3 mois ; DSM le
 renouvelle seul. En cas d'erreur, Let's Encrypt n'a pas pu joindre le NAS sur le port 80 depuis
@@ -159,8 +156,8 @@ qui s'en sert pour bloquer les tentatives de connexion répétées.
 ### 6.3 Associer le certificat
 
 *Panneau de configuration › Sécurité › Certificat › bouton Paramètres*. Sur la ligne du service
-`immo.votre-nom.synology.me` (votre proxy inversé), choisissez le certificat
-`votre-nom.synology.me`, puis *OK*.
+`immo.votre-nom.synology.me` (votre proxy inversé), choisissez le nouveau certificat
+`immo.votre-nom.synology.me`, puis *OK*. Ne modifiez pas les autres lignes.
 
 ### 6.4 Protection
 
